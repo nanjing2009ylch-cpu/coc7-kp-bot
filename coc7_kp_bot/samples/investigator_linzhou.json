@@ -1,0 +1,36 @@
+﻿{
+  "investigator_name": "林舟",
+  "occupation": "记者",
+  "gender": "男",
+  "age": 29,
+  "attributes": {
+    "STR": 50,
+    "CON": 55,
+    "DEX": 60,
+    "APP": 45,
+    "POW": 65,
+    "SIZ": 55,
+    "INT": 70,
+    "EDU": 70
+  },
+  "skills": {
+    "侦查": 65,
+    "聆听": 55,
+    "话术": 60,
+    "说服": 50,
+    "潜行": 40,
+    "图书馆使用": 65,
+    "急救": 35,
+    "斗殴": 40
+  },
+  "status": {
+    "hp": 11,
+    "mp": 13,
+    "san": 62,
+    "luck": 50,
+    "location_id": "manor_gate",
+    "temporary_conditions": []
+  },
+  "inventory": ["笔记本", "怀表", "手电筒"],
+  "notes": "长期追踪神秘学新闻。"
+}

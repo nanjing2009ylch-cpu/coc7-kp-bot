@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CoC7 控制台</title>
+  <link rel="stylesheet" href="./app.css">
+</head>
+<body>
+  <div class="bg-shape bg-shape-a"></div>
+  <div class="bg-shape bg-shape-b"></div>
+
+  <header class="hero">
+    <div class="hero-title-wrap">
+      <h1 class="hero-title">CoC7 Keeper Console</h1>
+      <p class="hero-subtitle">群聊跑团控制台 · 模组约束 · 角色绑定 · 状态可追踪</p>
+    </div>
+    <div class="hero-actions"><nav class="page-nav" aria-label="页面导航"><a class="active" href="./index.html" aria-current="page">开团控制台</a><a href="./debug.html">调试配置</a></nav><div class="hero-chip" id="connection-chip">连接中...</div></div>
+  </header>
+
+  <main class="layout">
+    <section class="panel control-panel">
+      <h2>控制台</h2>
+
+      <div class="block">
+        <h3>模组导入</h3>
+        <input id="module-file" type="file" accept=".json">
+        <div class="row">
+          <button id="module-import-btn" class="btn primary">上传并加载模组</button>
+          <button id="module-lint-sample-btn" class="btn ghost">检测示例模组</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>情节导入</h3>
+        <input id="plot-file" type="file" accept=".json">
+        <label for="plot-merge-mode">合并策略</label>
+        <select id="plot-merge-mode">
+          <option value="append">追加新情节</option>
+          <option value="replace">覆盖同 ID 情节</option>
+        </select>
+        <button id="plot-import-btn" class="btn primary">导入并合并情节</button>
+      </div>
+
+      <div class="block">
+        <h3>角色卡绑定</h3>
+        <label for="player-id">玩家ID（建议用群员唯一ID）</label>
+        <input id="player-id" type="text" placeholder="例如 3568173684">
+        <input id="card-file" type="file" accept=".json">
+        <div class="row">
+          <button id="card-import-btn" class="btn primary">上传并绑定角色</button>
+          <button id="create-player-btn" class="btn ghost">快速建卡</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>规则库导入（可选）</h3>
+        <input id="rulekb-file" type="file" accept=".json">
+        <button id="rulekb-import-btn" class="btn ghost">上传规则知识库</button>
+      </div>
+
+      <div class="block">
+        <h3>行动面板</h3>
+        <label for="action-player-id">执行角色ID</label>
+        <input id="action-player-id" type="text" placeholder="p1 或群员ID">
+        <label for="action-text">行动文本</label>
+        <textarea id="action-text" rows="4" placeholder="例如：我侦查书架并打开地板暗门 [技能:侦查][奖励骰:1]"></textarea>
+        <button id="action-send-btn" class="btn danger">提交行动</button>
+      </div>
+
+      <div class="block">
+        <h3>快捷功能</h3>
+        <div class="quick-grid">
+          <button class="btn ghost quick-cmd" data-cmd="/doctor">Doctor</button>
+          <button class="btn ghost quick-cmd" data-cmd="/module info">模组信息</button>
+          <button class="btn ghost quick-cmd" data-cmd="/state">状态JSON</button>
+          <button id="quick-doom" class="btn ghost quick-cmd" data-cmd="/doom">Doom</button>
+          <button class="btn ghost quick-cmd" data-cmd="/day">当前天数</button>
+          <button class="btn ghost quick-cmd" data-cmd="/nextday">下一天</button>
+          <button class="btn ghost quick-cmd" data-cmd="/hint">提示状态</button>
+          <button class="btn ghost quick-cmd" data-cmd="/hint off">关闭提示</button>
+          <button class="btn ghost quick-cmd" data-cmd="/hint on">开启提示</button>
+          <button id="report-export-btn" class="btn ghost">导出 JSON 战报</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>GM 控制</h3>
+        <div id="gm-doom-row" class="row">
+          <input id="gm-node-id" type="text" placeholder="node_id">
+          <button id="gm-node-btn" class="btn ghost">切换节点</button>
+        </div>
+        <div class="row">
+          <input id="gm-flag-name" type="text" placeholder="flag">
+          <select id="gm-flag-toggle">
+            <option value="on">on</option>
+            <option value="off">off</option>
+          </select>
+          <button id="gm-flag-btn" class="btn ghost">设置Flag</button>
+        </div>
+        <div class="row">
+          <input id="gm-doom-value" type="number" min="0" placeholder="doom">
+          <button id="gm-doom-btn" class="btn ghost">设置Doom</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>存档</h3>
+        <input id="session-path" type="text" placeholder="会话文件路径">
+        <div class="row">
+          <button id="save-btn" class="btn ghost">保存会话</button>
+          <button id="load-btn" class="btn ghost">加载会话</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>命令终端</h3>
+        <input id="command-input" type="text" placeholder="/action p1 ...">
+        <button id="command-send-btn" class="btn primary">执行命令</button>
+      </div>
+    </section>
+
+    <section class="panel dashboard-panel">
+      <h2>运行状态</h2>
+
+      <div class="metrics">
+        <article id="metric-doom-card" class="metric">
+          <span class="label">模组</span>
+          <span class="value" id="metric-module">未加载</span>
+        </article>
+        <article class="metric">
+          <span class="label">节点</span>
+          <span class="value" id="metric-node">-</span>
+        </article>
+        <article class="metric">
+          <span class="label">天数/回合</span>
+          <span class="value" id="metric-day-turn">0 / 0</span>
+        </article>
+        <article class="metric">
+          <span class="label">Doom</span>
+          <span class="value" id="metric-doom">0/0</span>
+        </article>
+        <article class="metric">
+          <span class="label">提示系统</span>
+          <span class="value" id="metric-hint">-</span>
+        </article>
+      </div>
+
+      <div class="split">
+        <div class="card">
+          <h3>玩家列表</h3>
+          <div id="players-view" class="list-view empty">暂无玩家</div>
+        </div>
+        <div class="card">
+          <h3>NPC 列表</h3>
+          <div id="npcs-view" class="list-view empty">暂无NPC</div>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="card">
+          <h3>线索</h3>
+          <div id="clues-view" class="list-view empty">暂无线索</div>
+        </div>
+        <div class="card">
+          <h3>Flags</h3>
+          <div id="flags-view" class="list-view empty">暂无Flags</div>
+        </div>
+      </div>
+
+      <div class="card transcript-card">
+        <h3>最新反馈</h3>
+        <pre id="transcript-view" class="transcript">等待命令...</pre>
+      </div>
+
+      <div class="card">
+        <h3>命令历史</h3>
+        <div id="log-view" class="log-view empty">暂无记录</div>
+      </div>
+
+      <div class="card monitor-card">
+        <h3>实时监测 · QQ / 引擎遥测</h3>
+        <div id="monitor-view" class="monitor-view empty">等待 QQ 或控制台行动...</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+﻿{
+  "module_id": "coc7_haunted_manor",
+  "title": "迷雾庄园",
+  "optional_mechanics": {
+    "doom_clock": {
+      "enabled": true,
+      "max": 6,
+      "failed_check_delta": 1,
+      "delay_action_delta": 1,
+      "decisive_action_delta": -1,
+      "threshold_flags": {
+        "3": "doom_mid",
+        "6": "doom_critical"
+      }
+    }
+  },
+  "setting_summary": "1920年代，调查员受邀前往海边庄园调查失踪案。",
+  "world_boundaries": [
+    "剧情仅发生在迷雾庄园及其附属建筑内",
+    "不可引入模组外组织、地点、超自然规则",
+    "所有关键剧情推进必须通过模组节点转移"
+  ],
+  "global_rules": [
+    "KP必须遵守CoC7技能检定结果",
+    "失败检定不可触发需要成功条件的节点转移",
+    "每回合输出需同步地点、节点、NPC状态变化"
+  ],
+  "start_node_id": "intro_arrival",
+  "location_aliases": {
+    "manor_gate": ["庄园铁门", "铁门"],
+    "main_library": ["主宅", "主宅图书馆", "图书馆"],
+    "hidden_basement": ["地下室", "地下祭坛"],
+    "rear_chapel": ["后庭小礼拜堂", "礼拜堂"]
+  },
+  "locations": [
+    {
+      "location_id": "manor_gate",
+      "name": "庄园铁门",
+      "description": "锈蚀的铁门半掩，海雾中传来钟声。",
+      "connected_locations": ["main_library"]
+    },
+    {
+      "location_id": "main_library",
+      "name": "主宅图书馆",
+      "description": "灰尘覆盖书架，地板上有拖行痕迹。",
+      "connected_locations": ["manor_gate", "hidden_basement"]
+    },
+    {
+      "location_id": "hidden_basement",
+      "name": "地下祭坛",
+      "description": "潮湿地下室中央矗立着刻符石台。",
+      "connected_locations": ["main_library", "rear_chapel"]
+    },
+    {
+      "location_id": "rear_chapel",
+      "name": "后庭小礼拜堂",
+      "description": "废弃礼拜堂内壁满是涂抹过的圣像。",
+      "connected_locations": ["hidden_basement"]
+    }
+  ],
+  "story_nodes": [
+    {
+      "node_id": "intro_arrival",
+      "title": "抵达庄园",
+      "summary": "调查员刚到庄园，需获取进入主宅线索。",
+      "location_id": "manor_gate",
+      "objectives": ["确认失踪者最后行踪", "进入主宅"],
+      "allowed_actions": ["调查", "侦查", "交谈", "前往", "搜索"],
+      "transitions": [
+        {
+          "target_node_id": "library_search",
+          "trigger_keywords": ["进入主宅", "前往图书馆", "调查大宅"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["entered_manor"]
+        }
+      ]
+    },
+    {
+      "node_id": "library_search",
+      "title": "图书馆搜查",
+      "summary": "调查员在图书馆寻找失踪者痕迹与地下入口。",
+      "location_id": "main_library",
+      "objectives": ["找到地下入口", "确认祭坛线索"],
+      "allowed_actions": ["调查", "侦查", "图书馆", "聆听", "说服", "前往", "打开"],
+      "transitions": [
+        {
+          "target_node_id": "basement_ritual",
+          "trigger_keywords": ["打开地板暗门", "进入地下室", "发现暗门"],
+          "require_success": true,
+          "required_flags": ["entered_manor"],
+          "set_flags": ["basement_opened"]
+        }
+      ]
+    },
+    {
+      "node_id": "basement_ritual",
+      "title": "地下祭仪",
+      "summary": "调查员直面正在进行的召唤仪式。",
+      "location_id": "hidden_basement",
+      "objectives": ["阻止仪式", "保护幸存者"],
+      "allowed_actions": ["阻止", "摧毁", "斗殴", "潜行", "说服", "前往", "调查"],
+      "transitions": [
+        {
+          "target_node_id": "chapel_aftermath",
+          "trigger_keywords": ["阻止仪式", "摧毁祭坛", "救出幸存者"],
+          "require_success": true,
+          "required_flags": ["basement_opened"],
+          "set_flags": ["ritual_stopped"]
+        }
+      ]
+    },
+    {
+      "node_id": "chapel_aftermath",
+      "title": "礼拜堂余波",
+      "summary": "仪式余波未散，调查员需确认威胁是否终结。",
+      "location_id": "rear_chapel",
+      "objectives": ["清点损失", "决定后续处置"],
+      "allowed_actions": ["调查", "交谈", "急救", "记录", "前往"],
+      "transitions": []
+    }
+  ],
+  "npcs": [
+    {
+      "npc_id": "npc_butler",
+      "name": "管家阿洛伊斯",
+      "location_id": "manor_gate",
+      "status": "戒备",
+      "hit_points": 10,
+      "relation_to_players": {},
+      "motivation": "不愿让外人深入主宅"
+    },
+    {
+      "npc_id": "npc_scholar",
+      "name": "学者菲尔",
+      "location_id": "main_library",
+      "status": "慌张",
+      "hit_points": 9,
+      "relation_to_players": {},
+      "motivation": "想隐藏自己参与仪式的事实"
+    },
+    {
+      "npc_id": "npc_cultist",
+      "name": "祭仪执行者",
+      "location_id": "hidden_basement",
+      "status": "专注仪式",
+      "hit_points": 12,
+      "relation_to_players": {},
+      "motivation": "完成召唤"
+    }
+  ],
+  "clues": [
+    {
+      "clue_id": "gate_blood_trace",
+      "title": "铁门血迹",
+      "description": "铁门铆钉处残留干涸血迹，表明有人受伤后被拖入主宅。",
+      "keywords": ["调查", "侦查", "铁门", "血迹"],
+      "node_id": "intro_arrival",
+      "location_id": "manor_gate",
+      "require_skill": "侦查",
+      "require_success": false,
+      "san_impact": 0
+    },
+    {
+      "clue_id": "library_hidden_pattern",
+      "title": "书架划痕规律",
+      "description": "书架底部划痕形成重复图案，指向地板暗门的开关位置。",
+      "keywords": ["图书馆", "侦查", "调查", "书架", "暗门"],
+      "node_id": "library_search",
+      "location_id": "main_library",
+      "require_skill": "侦查",
+      "require_success": true,
+      "san_impact": 0
+    },
+    {
+      "clue_id": "ritual_diary",
+      "title": "祭仪日记残页",
+      "description": "残页记载了祭仪会招来不可名状之物，见证者常出现精神崩溃。",
+      "keywords": ["调查", "残页", "日记", "祭仪"],
+      "node_id": "basement_ritual",
+      "location_id": "hidden_basement",
+      "require_skill": "图书馆使用",
+      "require_success": false,
+      "san_impact": 1
+    }
+  ]
+}

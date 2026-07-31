@@ -1,0 +1,38 @@
+{
+  "manifest_version": 2,
+  "version": "1.0.0",
+  "name": "CoC7 KP Bridge",
+  "description": "Connect MaiBot QQ group chat to local coc7_kp_bot engine with role binding and auto-action.",
+  "author": {
+    "name": "Local Integration",
+    "url": "https://github.com/Mai-with-u/MaiBot"
+  },
+  "license": "GPL-v3.0-or-later",
+  "urls": {
+    "repository": "https://github.com/Mai-with-u/MaiBot",
+    "homepage": "https://github.com/SillyTavern/SillyTavern",
+    "documentation": "https://github.com/Mai-with-u/MaiBot",
+    "issues": "https://github.com/Mai-with-u/MaiBot/issues"
+  },
+  "host_application": {
+    "min_version": "1.0.0",
+    "max_version": "1.0.0"
+  },
+  "sdk": {
+    "min_version": "2.0.0",
+    "max_version": "2.99.99"
+  },
+  "dependencies": [],
+  "capabilities": [
+    "send.text",
+    "config.get"
+  ],
+  "i18n": {
+    "default_locale": "zh-CN",
+    "locales_path": "_locales",
+    "supported_locales": [
+      "zh-CN"
+    ]
+  },
+  "id": "local.coc7-kp-bridge"
+}

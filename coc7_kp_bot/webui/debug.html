@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CoC7 调试与配置</title>
+  <link rel="stylesheet" href="./app.css">
+</head>
+<body class="debug-page">
+  <header class="hero">
+    <div class="hero-title-wrap">
+      <div class="section-kicker">KEEPER / OPERATIONS</div>
+      <h1 class="hero-title">Debug &amp; Config</h1>
+      <p class="hero-subtitle">运行诊断 · 会话策略 · KP 叙事 · 调试行动</p>
+    </div>
+    <div class="hero-actions">
+      <nav class="page-nav" aria-label="页面导航">
+        <a href="./index.html">开团控制台</a>
+        <a class="active" href="./debug.html" aria-current="page">调试配置</a>
+      </nav>
+      <div class="hero-chip" id="debug-connection-chip">连接中...</div>
+    </div>
+  </header>
+
+  <main class="debug-layout">
+    <section class="debug-summary" aria-label="运行摘要">
+      <article class="status-tile"><span>引擎</span><strong id="health-engine">检测中</strong><small id="health-engine-detail">-</small></article>
+      <article class="status-tile"><span>当前模组</span><strong id="health-module">-</strong><small id="health-module-detail">-</small></article>
+      <article class="status-tile"><span>规则库</span><strong id="health-rulebook">0</strong><small>规则分块</small></article>
+      <article class="status-tile"><span>KP 叙事</span><strong id="health-narrator">本地</strong><small id="health-narrator-detail">规则叙事</small></article>
+    </section>
+
+    <section class="debug-grid">
+      <article class="panel debug-panel diagnostics-panel">
+        <div class="panel-heading"><div><div class="section-kicker">SYSTEM CHECK</div><h2>运行诊断</h2></div><button id="diagnose-btn" class="btn primary">运行诊断</button></div>
+        <div id="diagnostic-list" class="diagnostic-list"><div class="empty">尚未运行诊断</div></div>
+      </article>
+
+      <article class="panel debug-panel config-panel">
+        <div class="panel-heading"><div><div class="section-kicker">SESSION POLICY</div><h2>会话策略</h2></div><span id="session-config-status" class="state-pill">待读取</span></div>
+        <div class="toggle-row"><div><strong>停滞提示</strong><small>分级显示剧情引导</small></div><label class="switch"><input id="hint-enabled" type="checkbox"><span></span></label></div>
+        <div class="toggle-row"><div><strong>保底推进</strong><small>长期停滞时以代价换线索</small></div><label class="switch"><input id="fail-forward-enabled" type="checkbox"><span></span></label></div>
+        <button id="save-session-config-btn" class="btn ghost full">应用会话策略</button>
+      </article>
+
+      <article class="panel debug-panel ai-panel">
+        <div class="panel-heading"><div><div class="section-kicker">NARRATIVE RUNTIME</div><h2>AI KP 配置</h2></div><label class="switch"><input id="ai-enabled" type="checkbox"><span></span></label></div>
+        <label for="ai-endpoint">兼容接口地址</label>
+        <input id="ai-endpoint" type="url" placeholder="https://.../v1/chat/completions" autocomplete="off">
+        <label for="ai-model">模型名称</label>
+        <input id="ai-model" type="text" placeholder="model-name" autocomplete="off">
+        <label for="ai-api-key">API Key</label>
+        <input id="ai-api-key" type="password" placeholder="仅保留在当前进程" autocomplete="new-password">
+        <div class="inline-meta"><span id="ai-key-state">未配置密钥</span><span>规则与状态仍由本地引擎执行</span></div>
+        <button id="save-ai-config-btn" class="btn primary full">应用 KP 叙事配置</button>
+      </article>
+
+      <article class="panel debug-panel quality-panel">
+        <div class="panel-heading"><div><div class="section-kicker">MODULE GATE</div><h2>模组质量</h2></div><button id="quality-btn" class="btn ghost">重新检查</button></div>
+        <div id="quality-metrics" class="quality-metrics"><div class="empty">加载模组后可检测</div></div>
+        <div id="quality-notices" class="notice-list"></div>
+      </article>
+
+      <article class="panel debug-panel action-test-panel">
+        <div class="panel-heading"><div><div class="section-kicker">SANDBOX</div><h2>测试行动</h2></div><button id="state-snapshot-btn" class="btn ghost">状态快照</button></div>
+        <label for="debug-player-id">角色 ID</label>
+        <input id="debug-player-id" type="text" placeholder="p1">
+        <label for="debug-action">行动</label>
+        <textarea id="debug-action" rows="3" placeholder="调查铁门 [技能:侦查]"></textarea>
+        <button id="debug-action-btn" class="btn danger full">执行测试行动</button>
+      </article>
+
+      <article class="panel debug-panel log-panel">
+        <div class="panel-heading"><div><div class="section-kicker">TRACE</div><h2>命令追踪</h2></div><select id="log-filter" aria-label="日志筛选"><option value="all">全部</option><option value="command">命令</option><option value="engine_telemetry">引擎遥测</option><option value="diagnostic">诊断</option><option value="runtime_config">配置</option><option value="upload">导入</option></select></div>
+        <div id="debug-log-view" class="log-view debug-log"><div class="empty">暂无记录</div></div>
+      </article>
+    </section>
+
+    <section class="panel output-panel">
+      <div class="panel-heading"><div><div class="section-kicker">OUTPUT</div><h2>调试输出</h2></div><button id="copy-output-btn" class="btn ghost">复制</button></div>
+      <pre id="debug-output" class="transcript">等待操作...</pre>
+    </section>
+  </main>
+  <script src="./debug.js"></script>
+</body>
+</html>

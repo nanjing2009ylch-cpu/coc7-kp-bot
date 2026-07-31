@@ -1,0 +1,916 @@
+{
+  "module_id": "coc7_mad_art_1922",
+  "title": "疯狂的艺术",
+  "setting_summary": "1922 年 10 月，调查员受伊丽莎白·布什委托，在伦敦与诺福克追查失踪的弟弟迈克尔·布什和私家侦探彼得·巴恩斯。神秘艺术家帕特里克·温斯罗正在以受害者为材料创作能容纳克苏鲁灵魂的魂雕。",
+  "source_reference": {
+    "title": "疯狂的艺术",
+    "author": "Terry White",
+    "edition": "中文翻译版，23 页",
+    "source_file": "1920s - 英国伦敦 -疯狂的艺术.pdf",
+    "page_map": {
+      "background_and_briefing": [1, 2],
+      "initial_leads": [2, 3, 4],
+      "wenslow_london_house": [4, 5, 8],
+      "police_and_followup": [11, 12, 13, 14],
+      "conby": [14, 15, 16, 17],
+      "mellgrove_house": [17, 18, 19, 20, 21],
+      "finale": [21, 22, 23]
+    }
+  },
+  "canonical_facts": [
+    "故事日期固定为1922年10月，不得改写为其他月份。",
+    "林间小屋阁楼共有十三具尸体，数量不得增加或减少。",
+    "迈克尔·布什是阁楼十三具尸体之一。",
+    "未观察或取得货车牌照前，不得声称已经查到牌照归属。"
+  ],
+  "location_aliases": {
+    "london_commission": ["伦敦委托会面", "委托会面", "布什委托会面"],
+    "barnes_apartment": ["巴恩斯公寓", "巴恩斯的公寓", "巴恩斯房间", "巴恩斯的房间", "彼得巴恩斯住所", "彼得巴恩斯公寓", "赫特公馆", "赫特公馆十七号", "赫特公馆十七号三楼的巴恩斯公寓"],
+    "wenslow_london_house": ["温斯罗住所", "温斯罗伦敦住所", "温斯罗在伦敦的住所", "帕特里克温斯罗住所", "帕特里克温斯罗伦敦住所"],
+    "alan_jones_office": ["艾伦琼斯办公室", "艾伦·琼斯办公室", "艾伦·琼斯的办公室", "艾伦琼斯艺术经纪办公室", "艾伦·琼斯的艺术经纪办公室", "琼斯办公室", "艾伦琼斯事务所", "艺术经纪办公室"],
+    "london_archive": ["伦敦档案馆", "伦敦档案馆与车站", "伦敦车站", "档案馆", "车站", "火车站", "图书馆", "公共图书馆", "伦敦公共图书馆", "报社", "公开档案馆", "报社资料室", "报社档案室", "报社编辑部", "交管部门", "车辆登记机构", "车辆登记处", "车辆管理处"],
+    "conby_station": ["柯南比", "柯南比车站", "柯南比火车站"],
+    "conby_village": ["柯南比镇", "柯南比小镇", "柯南比镇中心", "柯南比村镇中心", "返回镇上", "回到镇上", "镇上", "镇中心"],
+    "conby_police": ["柯南比警亭", "柯南比警局", "柯南比警察局", "警亭"],
+    "mellgrove_exterior": ["林间小屋", "林间小屋外", "温斯罗小屋", "北方林间小屋", "北方的小屋", "柯南比森林", "北侧森林", "镇北森林", "北方森林", "森林深处", "森林"],
+    "mellgrove_ground_floor": ["林间小屋一层", "小屋一层"],
+    "mellgrove_upper_floor": ["林间小屋二层", "小屋二层", "二层区域", "楼上二层", "楼上"],
+    "mellgrove_attic": ["林间小屋阁楼", "小屋阁楼", "阁楼"],
+    "mellgrove_studio": ["魂雕工作间", "工作间", "雕塑工作间"]
+  },
+  "location_node_map": {
+    "london_archive": "investigation_continues",
+    "conby_station": "norfolk_arrival",
+    "conby_village": "norfolk_arrival",
+    "conby_police": "norfolk_arrival",
+    "mellgrove_exterior": "mellgrove_visit",
+    "mellgrove_ground_floor": "mellgrove_infiltration",
+    "mellgrove_upper_floor": "mellgrove_infiltration",
+    "mellgrove_attic": "mellgrove_infiltration",
+    "mellgrove_studio": "mellgrove_infiltration"
+  },
+  "action_rules": [
+    {
+      "location_id": "wenslow_london_house",
+      "keywords_all": ["货车"],
+      "keywords_any": ["牌照", "车牌"],
+      "require_success": false,
+      "set_flags": ["truck_lead"],
+      "continuity_updates": {
+        "truck_plate_observed": "调查员已经看清并记录货车牌照。"
+      },
+      "player_message": "【现场记录】你看清并记下了货车牌照，之后可以据此查询车辆来源。"
+    },
+    {
+      "location_id": "wenslow_london_house",
+      "keywords_any": ["潜入", "溜进", "进入", "走进", "绕开", "翻窗"],
+      "require_success": true,
+      "set_flags": ["wenslow_house_entered", "access:wenslow_london_house"],
+      "continuity_updates": {
+        "wenslow_house_access": "调查员已经越过搬运现场并进入温斯罗住所内部。"
+      }
+    },
+    {
+      "rule_id": "mrs_dickins_trust",
+      "location_id": "barnes_apartment",
+      "keywords_all": ["狄更斯夫人", "巴恩斯"],
+      "keywords_any": ["交谈", "询问", "来意", "记者"],
+      "require_success": false,
+      "set_flags": ["mrs_dickins_trust"],
+      "continuity_updates": {
+        "mrs_dickins_trust": "狄更斯夫人已经核实调查员在追查巴恩斯失踪，并愿意用备用钥匙协助开门。"
+      }
+    },
+    {
+      "rule_id": "mrs_dickins_spare_key",
+      "location_id": "barnes_apartment",
+      "keywords_all": ["狄更斯夫人"],
+      "keywords_any": ["协助打开", "帮忙打开", "打开房门", "等待其打开", "备用钥匙", "钥匙开门", "打开巴恩斯公寓"],
+      "require_success": false,
+      "required_flags": ["mrs_dickins_trust"],
+      "set_flags": ["access:barnes_apartment"],
+      "continuity_updates": {
+        "access:barnes_apartment": "狄更斯夫人已经用备用钥匙打开巴恩斯公寓，调查员可以进入房间继续调查。"
+      },
+      "once": true,
+      "player_message": "【入口变化】狄更斯夫人取出备用钥匙打开房门，并留在走廊替你留意动静；巴恩斯公寓现在可以进入。"
+    },
+    {
+      "location_id": "barnes_apartment",
+      "keywords_any": ["开门", "打开", "开锁", "撬锁", "破门", "潜入"],
+      "require_success": true,
+      "set_flags": ["access:barnes_apartment"],
+      "continuity_updates": {
+        "access:barnes_apartment": "巴恩斯公寓的入口已经打开，调查员可以进入房间继续调查。"
+      }
+    },
+    {
+      "rule_id": "scott_diary_direction",
+      "location_id": "conby_village",
+      "keywords_all": ["日记"],
+      "keywords_any": ["存放", "位置", "哪里", "查阅", "取出", "解读", "查看"],
+      "require_success": false,
+      "set_flags": ["scott_directed_to_police"],
+      "continuity_updates": {
+        "barnes_diary_location": "巴恩斯的速记日记由科莱布斯警长保存在柯南比警亭，斯科特夫人只能协助解读。"
+      },
+      "once": true,
+      "player_message": "【去向确认】斯科特夫人明确说明：巴恩斯的速记日记由科莱布斯警长保存在柯南比警亭；取得日记后，她可以协助解读。"
+    },
+    {
+      "rule_id": "calebs_diary_handoff",
+      "location_id": "conby_police",
+      "keywords_all": ["日记"],
+      "keywords_any": ["申请", "请求", "查阅", "查看", "取出", "交给", "借出", "带走"],
+      "require_success": false,
+      "set_flags": ["player_has_barnes_diary"],
+      "continuity_updates": {
+        "barnes_diary_possession": "科莱布斯警长已经把巴恩斯的速记日记交给调查员随身携带，以便请斯科特夫人解读。"
+      },
+      "once": true,
+      "player_message": "【物件交接】科莱布斯警长把巴恩斯的速记日记交给你；你现在可以随身带去请斯科特夫人解读。"
+    },
+    {
+      "rule_id": "cottage_occupied_knock",
+      "location_id": "mellgrove_exterior",
+      "keywords_any": ["敲门", "屋内", "门缝", "温斯罗先生", "大声询问"],
+      "require_success": false,
+      "set_flags": ["cottage_occupied"],
+      "continuity_updates": {
+        "cottage_occupied": "调查员已经确认林间小屋内有人活动，但对方没有开门。"
+      },
+      "once": true,
+      "player_message": "【门内动静】家具拖动声突然停下，随后传来刻意放轻的脚步；屋内确实有人，但没有开门。"
+    }
+  ],
+  "optional_mechanics": {
+    "guidance": {
+      "node_hints": {
+        "mellgrove_visit": [
+          "你已经确认屋内有人。继续检查外围不会改变入口现状；可以尝试与屋内的人交涉、寻找可进入的薄弱处，或承担风险强行进入。",
+          "当前阻碍是进入小屋，而不是寻找更多外围痕迹。说服、潜入、破门或砸窗都能形成明确结果。"
+        ]
+      }
+    }
+  },
+  "environment_target_keywords": [
+    "魂雕",
+    "雕像",
+    "雕塑",
+    "祭坛",
+    "工作台",
+    "门锁",
+    "大门",
+    "装置",
+    "物件"
+  ],
+  "narrative_constraints": [
+    {
+      "constraint_id": "spirit_sculpture_destroyed",
+      "required_continuity_keys": ["spirit_sculpture"],
+      "forbidden_patterns": [
+        "完好无损",
+        "仍然完好",
+        "未完成的魂雕",
+        "魂雕[^。！？]{0,16}矗立"
+      ]
+    }
+  ],
+  "world_boundaries": [
+    "主线仅发生于原作定义的 1922 年伦敦、诺福克柯南比镇、林间小屋，以及玩家误判时可到达的林肯郡柯南比。KP 可即兴补充时代与地域相符的普通店铺、街景、无名人物和非关键支线，但不得让其提供关键证据、改变地点连通、创建主线组织或引入模组外神话实体。",
+    "温斯罗的目标是完成魂雕并令克苏鲁灵魂入驻；所有神话信息须围绕真实的巫术、拜亚基、魂雕与克苏鲁展开。",
+    "关键情节只能通过本模组定义的节点转场、线索、检定和 NPC 状态推进。",
+    "KP 不得提前泄露温斯罗的完整计划、林间小屋内部细节或结局；仅在玩家取得对应线索后描述。"
+  ],
+  "global_rules": [
+    "KP 必须按 CoC7 技能检定结果处理高风险行动；失败不得直接触发 require_success 为 true 的转场。",
+    "每次叙事必须同步当前地点、剧情节点、已知线索以及现场 NPC 状态。",
+    "失败后可通过不同技能、不同线索路径或系统保底推进继续调查，并引入符合当前场景的具体代价。",
+    "原作时间线从星期三中午开始，正常持续约五天；温斯罗计划在星期日午夜完成魂雕。时间变化仅由模组节点、明确行动或 KP 事件推进。",
+    "警方拘留、绕路、温斯罗警戒、拜亚基布防和仪式异象必须通过对应节点、Flag 或 NPC 状态表现，不得由通用时钟自动生成，也不得新增原作之外的献祭者。",
+    "涉及魂雕、拜亚基、血腥工作间及克苏鲁化身时，KP 必须执行相应 SAN 损失并保留后果。"
+  ],
+  "start_node_id": "london_commission",
+  "initial_clue_ids": ["bush_commission"],
+  "locations": [
+    {
+      "location_id": "london_contact",
+      "name": "伦敦委托会面",
+      "description": "1922 年 10 月的伦敦。伊丽莎白·布什带来招聘剪报、弟弟照片和私家侦探彼得·巴恩斯的地址。",
+      "connected_locations": ["barnes_apartment", "alan_jones_office", "wenslow_london_house", "police_station", "london_archive"]
+    },
+    {
+      "location_id": "barnes_apartment",
+      "name": "巴恩斯公寓",
+      "description": "巴恩斯公寓就在赫特公馆 17 号 3 楼；赫特公馆是当前这栋建筑，不是另一处地点。走廊狭窄陈旧，巴恩斯的房门上锁，狄更斯夫人正在附近留意来客。",
+      "arrival_description": "赫特公馆十七号三楼的房门紧锁，狄更斯夫人正在走廊里留意来客。",
+      "connected_locations": ["london_contact", "alan_jones_office", "wenslow_london_house", "london_archive"]
+    },
+    {
+      "location_id": "alan_jones_office",
+      "name": "艾伦琼斯办公室",
+      "description": "艺术联合代理有限公司的精致办公室。秘书被要求不得透露温斯罗的行踪。",
+      "arrival_description": "接待区整洁安静，一名秘书在办公桌后接待来访者。",
+      "connected_locations": ["london_contact", "wenslow_london_house", "london_archive"]
+    },
+    {
+      "location_id": "wenslow_london_house",
+      "name": "帕特里克温斯罗住所",
+      "description": "汉普斯特西斯街的黑窗住宅。夜里，窃贼正将艺术品搬上货车；房中留有通向诺福克的证据。",
+      "arrival_description": "黑窗住宅外，三名陌生男子正把艺术品搬上一辆货车，车尾牌照没有被遮挡；从半开的房门能看见通往卧室的走廊。",
+      "connected_locations": ["london_contact", "barnes_apartment", "alan_jones_office", "police_station", "london_archive"]
+    },
+    {
+      "location_id": "police_station",
+      "name": "伦敦警局",
+      "description": "康纳斯警长会针对非法侵入、超速、拒捕或持枪逐一讯问。解释不充分会消耗宝贵时间。",
+      "connected_locations": ["wenslow_london_house", "london_archive", "london_contact"]
+    },
+    {
+      "location_id": "corridon_office",
+      "name": "斯特兰德大街柯瑞顿办公室",
+      "description": "星期五早晨的谋杀现场。罗纳德·柯瑞顿爵士死于三楼办公室，现场受警方封锁，桌上可能留有袭击者的毛皮。",
+      "connected_locations": ["london_contact", "alan_jones_office", "london_archive", "police_station"]
+    },
+    {
+      "location_id": "london_archive",
+      "name": "伦敦档案馆与车站",
+      "description": "可查询失窃货车牌照、火车时刻与柯南比的地名记录，也是前往诺福克的出发点。",
+      "connected_locations": ["london_contact", "barnes_apartment", "alan_jones_office", "police_station", "corridon_office", "conby_station"]
+    },
+    {
+      "location_id": "conby_station",
+      "name": "柯南比火车站",
+      "description": "诺福克小镇的铁路站。主路穿过农场与林地，北方的林间小屋藏在树海深处。",
+      "arrival_description": "站外的主路通向柯南比镇中心，路牌同时标出了警亭方向；北侧道路逐渐没入农场与森林。",
+      "connected_locations": ["london_archive", "conby_village", "conby_police", "mellgrove_exterior"]
+    },
+    {
+      "location_id": "conby_village",
+      "name": "柯南比镇",
+      "description": "安静的诺福克小镇，有学校、教堂、旅馆、商店与警亭。镇民能提供零散但关键的行踪传闻。",
+      "connected_locations": ["conby_station", "conby_police", "mellgrove_exterior"]
+    },
+    {
+      "location_id": "conby_police",
+      "name": "柯南比警亭",
+      "description": "科莱布斯警长保存彼得·巴恩斯的速记日记，愿意在取得信任后带调查员前往温斯罗的小屋。",
+      "connected_locations": ["conby_station", "conby_village", "mellgrove_exterior"]
+    },
+    {
+      "location_id": "mellgrove_exterior",
+      "name": "林间小屋外",
+      "description": "柯南比森林北部的双层石屋。窗帘严实、门扉上锁，温斯罗会从门缝观察来客。",
+      "connected_locations": ["conby_station", "conby_village", "conby_police", "mellgrove_ground_floor"]
+    },
+    {
+      "location_id": "mellgrove_ground_floor",
+      "name": "林间小屋一层",
+      "description": "画廊、书房、走廊与起居室被浓重的颜料、血腥和宗教意象占据；楼上通向温斯罗的私密空间。",
+      "connected_locations": ["mellgrove_exterior", "mellgrove_upper_floor", "mellgrove_studio"]
+    },
+    {
+      "location_id": "mellgrove_upper_floor",
+      "name": "林间小屋二层",
+      "description": "二层有浴室、废弃客房、温斯罗卧室和三只拜亚基盘踞的房间；北端楼梯通往密封阁楼。",
+      "connected_locations": ["mellgrove_ground_floor", "mellgrove_studio", "mellgrove_attic"]
+    },
+    {
+      "location_id": "mellgrove_attic",
+      "name": "林间小屋阁楼",
+      "description": "密封入口后的阁楼里满是老鼠，十三具腐烂尸体堆在黑暗中，其中包括迈克尔·布什。",
+      "connected_locations": ["mellgrove_upper_floor"]
+    },
+    {
+      "location_id": "mellgrove_studio",
+      "name": "魂雕工作间",
+      "description": "未完成的希腊运动员雕塑矗立在血与黏土之间。这里是仪式、处刑和最终对抗的中心。",
+      "connected_locations": ["mellgrove_ground_floor", "mellgrove_upper_floor"]
+    }
+  ],
+  "story_nodes": [
+    {
+      "node_id": "london_commission",
+      "title": "伦敦的失踪委托",
+      "summary": "伊丽莎白·布什雇佣调查员寻找弟弟迈克尔和失踪的私家侦探彼得·巴恩斯。初始线索指向巴恩斯公寓或艺术经纪人艾伦·琼斯。",
+      "location_id": "london_contact",
+      "objectives": ["确认迈克尔与巴恩斯的最后行踪", "取得温斯罗在伦敦的地址或诺福克方向"],
+      "allowed_actions": ["交谈", "调查", "侦查", "说服", "图书馆", "前往"],
+      "transitions": [
+        {
+          "target_node_id": "barnes_investigation",
+          "trigger_keywords": ["巴恩斯公寓", "彼得巴恩斯住所"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["barnes_route_started"],
+          "apply_on_arrival": true
+        },
+        {
+          "target_node_id": "alan_jones_visit",
+          "trigger_keywords": ["艾伦琼斯办公室", "琼斯办公室", "艺术经纪办公室"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["jones_route_started"],
+          "apply_on_arrival": true
+        },
+        {
+          "target_node_id": "wenslow_london_house",
+          "trigger_keywords": ["温斯罗住所", "帕特里克温斯罗住所"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["london_lead_confirmed"],
+          "apply_on_arrival": true
+        }
+      ]
+    },
+    {
+      "node_id": "barnes_investigation",
+      "title": "巴恩斯公寓调查",
+      "summary": "巴恩斯住在赫特公馆十七号三楼，房门上锁。取得狄更斯夫人信任、开锁或强行进入后，可查看艺术剪报、地图和火车时刻表。",
+      "location_id": "barnes_apartment",
+      "objectives": ["进入巴恩斯公寓", "确认温斯罗的身份与下一条调查方向"],
+      "allowed_actions": ["交谈", "说服", "快速交谈", "信誉", "开锁", "钳工", "破门", "幸运", "调查", "侦查", "前往"],
+      "transitions": [
+        {
+          "target_node_id": "alan_jones_visit",
+          "trigger_keywords": ["艾伦琼斯办公室", "琼斯办公室", "艺术经纪办公室", "艾伦琼斯事务所"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["jones_route_started"],
+          "apply_on_arrival": true
+        },
+        {
+          "target_node_id": "wenslow_london_house",
+          "trigger_keywords": ["前往温斯罗住所", "调查温斯罗住所"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["london_lead_confirmed"],
+          "apply_on_arrival": true
+        },
+        {
+          "target_node_id": "investigation_continues",
+          "trigger_keywords": ["查询火车时刻", "前往伦敦档案馆", "确认柯南比"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["timetable_checked"]
+        }
+      ]
+    },
+    {
+      "node_id": "alan_jones_visit",
+      "title": "艾伦琼斯办公室",
+      "summary": "星期三艾伦·琼斯正在出差，秘书拒绝透露温斯罗信息并表示他星期五返回。调查员可以留下联系方式，或转往温斯罗的伦敦住所。",
+      "location_id": "alan_jones_office",
+      "objectives": ["确认琼斯何时返回", "取得温斯罗伦敦或诺福克地址"],
+      "allowed_actions": ["交谈", "说服", "快速交谈", "信誉", "侦查", "图书馆", "调查", "前往"],
+      "transitions": [
+        {
+          "target_node_id": "wenslow_london_house",
+          "trigger_keywords": ["前往温斯罗住所", "调查温斯罗住所", "离开办公室前往温斯罗住所"],
+          "require_success": false,
+          "required_flags": ["jones_route_started"],
+          "set_flags": ["london_lead_confirmed"]
+        },
+        {
+          "target_node_id": "investigation_continues",
+          "trigger_keywords": ["前往伦敦档案馆", "查询地址", "确认柯南比"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["jones_lead_checked"]
+        }
+      ]
+    },
+    {
+      "node_id": "wenslow_london_house",
+      "title": "汉普斯特的窃案",
+      "summary": "温斯罗不在伦敦住所，罗纳德·柯瑞顿的窃贼团伙正在搬运艺术品。玩家可追踪货车、进入屋内搜证，或因冲突被带往警局。",
+      "location_id": "wenslow_london_house",
+      "objectives": ["取得通往诺福克的有效线索", "避免让窃贼或警方完全中断调查"],
+      "allowed_actions": ["调查", "侦查", "潜行", "追踪", "驾驶", "交谈", "说服", "前往", "报警"],
+      "transitions": [
+        {
+          "target_node_id": "police_interlude",
+          "trigger_keywords": ["报警", "警局", "被捕", "投降"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["police_attention"]
+        },
+        {
+          "target_node_id": "investigation_continues",
+          "trigger_keywords": ["追踪货车", "追踪那辆货车", "追逐窃贼", "跟踪货车", "跟踪那辆货车", "跟随货车", "跟随那辆货车", "尾随货车", "尾随那辆货车", "跟上货车", "跟上那辆货车", "追踪窃贼", "跟踪窃贼", "尾随窃贼", "货车撞毁"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["truck_lead"]
+        },
+        {
+          "target_node_id": "wenslow_london_house",
+          "trigger_keywords": ["调查工作室", "寻找照片", "林间小屋照片", "调查遗物"],
+          "require_success": true,
+          "required_flags": [],
+          "set_flags": ["cottage_photo_found"]
+        }
+      ]
+    },
+    {
+      "node_id": "police_interlude",
+      "title": "警局讯问",
+      "summary": "康纳斯警长以非法侵入、超速或妨碍执法为由讯问调查员。澄清立场能尽快脱身，失败会延长拘留并提高警方戒备。",
+      "location_id": "police_station",
+      "objectives": ["离开警局", "将案件重新导向货车牌照或林间小屋线索"],
+      "allowed_actions": ["交谈", "说服", "法律", "信用", "调查", "前往"],
+      "transitions": [
+        {
+          "target_node_id": "investigation_continues",
+          "trigger_keywords": ["解释案件", "说服警长", "离开警局", "保释", "查询牌照"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["police_released"]
+        }
+      ]
+    },
+    {
+      "node_id": "investigation_continues",
+      "title": "伦敦线索汇合",
+      "summary": "货车牌照属于失窃车辆；照片、信件和火车时刻共同指向诺福克的柯南比与森林深处的林间小屋。",
+      "location_id": "london_archive",
+      "objectives": ["确认柯南比为正确目的地", "在仪式完成前离开伦敦"],
+      "allowed_actions": ["调查", "图书馆", "侦查", "交谈", "说服", "前往"],
+      "transitions": [
+        {
+          "target_node_id": "corridon_murder",
+          "trigger_keywords": ["柯瑞顿谋杀", "斯特兰德大街", "柯瑞顿办公室", "调查谋杀", "有翅膀的恶魔"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["corridon_murder_known"]
+        },
+        {
+          "target_node_id": "norfolk_arrival",
+          "trigger_keywords": ["前往诺福克", "乘火车", "前往柯南比", "柯南比火车站"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["norfolk_route_confirmed"],
+          "apply_on_arrival": true
+        }
+      ]
+    },
+    {
+      "node_id": "corridon_murder",
+      "title": "斯特兰德大街谋杀案",
+      "summary": "星期五早晨，报纸报道艺术收藏家罗纳德·柯瑞顿爵士在斯特兰德大街办公室被杀。现场抓痕、失血尸体和一小簇毛皮指向受伤的拜亚基，但警方只相信这是赃画纠纷。",
+      "location_id": "corridon_office",
+      "objectives": ["在警方封锁下调查谋杀现场", "判断谋杀与温斯罗住宅窃案的联系"],
+      "allowed_actions": ["交谈", "说服", "法律", "侦查", "克苏鲁神话", "调查", "前往"],
+      "transitions": [
+        {
+          "target_node_id": "investigation_continues",
+          "trigger_keywords": ["离开现场", "继续调查", "艾伦琼斯", "前往诺福克", "查询柯南比"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["corridon_scene_checked"]
+        }
+      ]
+    },
+    {
+      "node_id": "norfolk_arrival",
+      "title": "柯南比的日记",
+      "summary": "在诺福克柯南比，科莱布斯警长与镇民提供彼得·巴恩斯最后一次调查的痕迹：温斯罗正躲在北方森林的林间小屋。",
+      "location_id": "conby_village",
+      "objectives": ["找到林间小屋", "判断是否寻求警长协助"],
+      "allowed_actions": ["交谈", "调查", "侦查", "说服", "心理学", "图书馆", "前往"],
+      "transitions": [
+        {
+          "target_node_id": "mellgrove_visit",
+          "trigger_keywords": ["前往林间小屋", "前往北方林间小屋", "林间小屋外", "询问警长", "阅读巴恩斯日记", "柯南比森林"],
+          "require_success": false,
+          "required_flags": [],
+          "set_flags": ["mellgrove_location_known"],
+          "apply_on_arrival": true
+        }
+      ]
+    },
+    {
+      "node_id": "mellgrove_visit",
+      "title": "林间小屋的访客",
+      "summary": "温斯罗会谎称自己不认识失踪者，或诱骗单独来访者入内。调查员必须识破谎言、说服他开门或强行进入。",
+      "location_id": "mellgrove_exterior",
+      "objectives": ["进入林间小屋", "避免被温斯罗和拜亚基完全掌握主动"],
+      "allowed_actions": ["交谈", "说服", "心理学", "侦查", "潜行", "斗殴", "前往", "破门"],
+      "transitions": [
+        {
+          "target_node_id": "mellgrove_infiltration",
+          "trigger_keywords": ["敲碎", "砸碎", "打碎", "翻身入内", "强行进入", "撞开", "推开窗户", "翻进屋内", "翻入屋内", "从侧窗潜入", "从内部拨开插销"],
+          "require_success": true,
+          "allow_without_check": true,
+          "required_flags": ["mellgrove_location_known"],
+          "set_flags": ["mellgrove_entered", "access:mellgrove_ground_floor"],
+          "continuity_updates": {
+            "access:mellgrove_ground_floor": "调查员已经打破窗户进入林间小屋一层，破损窗户持续存在。"
+          }
+        },
+        {
+          "target_node_id": "mellgrove_infiltration",
+          "trigger_keywords": ["说服温斯罗", "揭穿谎言", "进入林间小屋", "林间小屋一层", "破门进入", "破门", "潜入小屋", "强行进入", "闯入小屋"],
+          "require_success": true,
+          "required_flags": ["mellgrove_location_known"],
+          "set_flags": ["mellgrove_entered"]
+        }
+      ]
+    },
+    {
+      "node_id": "mellgrove_infiltration",
+      "title": "魂雕的证据",
+      "summary": "小屋内有真实的巫术、温斯罗的笔记、拜亚基、彼得·巴恩斯的血迹和未完成的魂雕。调查员必须决定阻止仪式或承受其完成的后果。",
+      "location_id": "mellgrove_ground_floor",
+      "objectives": ["确认魂雕的性质与温斯罗计划", "抵达工作间并阻止仪式"],
+      "allowed_actions": ["调查", "侦查", "图书馆", "克苏鲁神话", "潜行", "斗殴", "射击", "摧毁", "阻止", "前往"],
+      "transitions": [
+        {
+          "target_node_id": "finale_stop_ritual",
+          "trigger_keywords": ["摧毁魂雕", "阻止仪式", "破坏仪式", "击败温斯罗"],
+          "require_success": true,
+          "required_flags": ["mellgrove_entered"],
+          "set_flags": ["ritual_stopped"],
+          "continuity_updates": {
+            "spirit_sculpture": "魂雕已经被摧毁，不能再次以完好状态出现。"
+          }
+        },
+        {
+          "target_node_id": "finale_cthulhu_spawn",
+          "trigger_keywords": ["魂雕完成", "放任仪式", "等待仪式"],
+          "require_success": false,
+          "required_flags": ["mellgrove_entered"],
+          "set_flags": ["ritual_completed"]
+        }
+      ]
+    },
+    {
+      "node_id": "finale_stop_ritual",
+      "title": "魂雕破碎",
+      "summary": "仪式被阻止，魂雕在失控中崩解，克苏鲁睡梦中的灵魂回归阿莱耶。迈克尔·布什已经遇害，幸存者只能带着这一事实面对伊丽莎白、犯罪现场与柯南比镇的余波。",
+      "location_id": "mellgrove_studio",
+      "objectives": ["确认幸存者与迈克尔的死讯", "记录或掩盖真相", "离开柯南比"],
+      "allowed_actions": ["调查", "急救", "交谈", "记录", "前往"],
+      "transitions": []
+    },
+    {
+      "node_id": "finale_cthulhu_spawn",
+      "title": "克苏鲁行走于人间",
+      "summary": "魂雕完成并短暂化为克苏鲁的形态。调查员可逃离、拖延或见证铁路与小镇的毁灭，但无法再将剧情拉回普通调查。",
+      "location_id": "mellgrove_studio",
+      "objectives": ["尽可能逃离或援救他人", "承受目睹化身的 SAN 后果", "决定如何向世界叙述灾难"],
+      "allowed_actions": ["逃跑", "驾驶", "潜行", "急救", "交谈", "前往"],
+      "transitions": []
+    }
+  ],
+  "npcs": [
+    {
+      "npc_id": "elizabeth_bush",
+      "name": "伊丽莎白布什",
+      "location_id": "london_contact",
+      "status": "焦急求助",
+      "hit_points": 9,
+      "relation_to_players": {},
+      "motivation": "找回弟弟迈克尔，并确认他没有落入危险之中。",
+      "conversation_facts": [
+        "她委托调查员寻找失踪的弟弟迈克尔和随后失联的私家侦探彼得巴恩斯。",
+        "她能交出三个月前的招聘剪报、迈克尔照片和巴恩斯在赫特公馆的地址。",
+        "除此之外，她不知道招聘方身份、确切工作内容或失踪者当前去向。"
+      ]
+    },
+    {
+      "npc_id": "peter_barnes",
+      "name": "彼得巴恩斯",
+      "location_id": "conby_police",
+      "status": "失踪，留下速记日记",
+      "hit_points": 8,
+      "relation_to_players": {},
+      "motivation": "查明温斯罗的古怪工作，曾接近真相。",
+      "presence_required_flags": ["peter_barnes_present"]
+    },
+    {
+      "npc_id": "michael_bush",
+      "name": "迈克尔布什",
+      "location_id": "mellgrove_attic",
+      "status": "已被温斯罗献祭，遗体留在阁楼",
+      "hit_points": 0,
+      "relation_to_players": {},
+      "motivation": "三个月前因招聘广告前往柯南比，此后遇害。"
+    },
+    {
+      "npc_id": "mrs_dickins",
+      "name": "狄更斯夫人",
+      "location_id": "barnes_apartment",
+      "status": "担心房客，愿在取得信任后开门",
+      "hit_points": 8,
+      "relation_to_players": {},
+      "motivation": "弄清巴恩斯失踪的原因，同时保护自己的公寓。",
+      "conversation_facts": [
+        "巴恩斯已经多日没有回到公寓。",
+        "她不知道巴恩斯正在调查的具体内容，也没有可确认的陌生访客信息。",
+        "确认调查员来意可信后，她愿意协助打开巴恩斯的房门。"
+      ]
+    },
+    {
+      "npc_id": "alan_jones",
+      "name": "艾伦琼斯",
+      "location_id": "alan_jones_office",
+      "status": "谨慎回避",
+      "hit_points": 10,
+      "available_from_day": 3,
+      "relation_to_players": {},
+      "motivation": "保护经纪公司与自己，掩盖他与温斯罗之间的联系。",
+      "conversation_facts": [
+        "他认识温斯罗并曾代理其艺术事务，但会回避说明温斯罗的计划与去向。"
+      ]
+    },
+    {
+      "npc_id": "jones_secretary",
+      "name": "琼斯的秘书",
+      "location_id": "alan_jones_office",
+      "status": "星期三接待访客，拒绝透露温斯罗信息",
+      "hit_points": 8,
+      "relation_to_players": {},
+      "motivation": "执行艾伦·琼斯的保密要求，并告知他星期五返回。",
+      "conversation_facts": [
+        "秘书只确认艾伦琼斯星期五返回，并拒绝透露温斯罗的信息。"
+      ]
+    },
+    {
+      "npc_id": "ronald_corridon",
+      "name": "罗纳德柯瑞顿",
+      "location_id": "corridon_office",
+      "status": "遭拜亚基袭击后死亡",
+      "hit_points": 1,
+      "relation_to_players": {},
+      "motivation": "雇用三名窃贼洗劫温斯罗的伦敦住所，随后遭温斯罗召来的拜亚基报复。"
+    },
+    {
+      "npc_id": "wenslow_thieves",
+      "name": "费尔班克斯兄弟与杰弗里劳森",
+      "location_id": "wenslow_london_house",
+      "status": "正把温斯罗的艺术品搬上货车，遇阻优先逃跑",
+      "hit_points": 13,
+      "relation_to_players": {},
+      "motivation": "受柯瑞顿爵士雇用，尽可能偷走温斯罗的艺术收藏。",
+      "conversation_facts": [
+        "温斯罗近期不在这处伦敦住所。",
+        "他们只声称正在替人搬走屋内艺术品，并拒绝解释委托人和货物去向。"
+      ]
+    },
+    {
+      "npc_id": "inspector_wilson",
+      "name": "威尔逊探长",
+      "location_id": "corridon_office",
+      "status": "封锁谋杀现场，否认有翅膀恶魔的说法",
+      "hit_points": 11,
+      "relation_to_players": {},
+      "motivation": "把案件解释为赃画纠纷并抓住人类凶手。"
+    },
+    {
+      "npc_id": "connors",
+      "name": "康纳斯警长",
+      "location_id": "police_station",
+      "status": "强硬讯问",
+      "hit_points": 12,
+      "relation_to_players": {},
+      "motivation": "依法处理闯入与追车事件，不愿轻信怪诞说法。"
+    },
+    {
+      "npc_id": "calebs",
+      "name": "科莱布斯警长",
+      "location_id": "conby_police",
+      "status": "警惕但愿意协助",
+      "hit_points": 14,
+      "relation_to_players": {},
+      "motivation": "查明巴恩斯失踪案，阻止小镇受到更大伤害。",
+      "conversation_facts": [
+        "巴恩斯曾在柯南比调查北方森林中的林间小屋，随后失踪。",
+        "警长保存着巴恩斯留下的速记日记，并知道前往林间小屋的道路。"
+      ]
+    },
+    {
+      "npc_id": "mrs_scott",
+      "name": "斯科特夫人",
+      "location_id": "conby_village",
+      "status": "经营镇上学校，能够解读速记",
+      "hit_points": 8,
+      "relation_to_players": {},
+      "motivation": "帮助调查员读懂巴恩斯的速记日记。",
+      "conversation_facts": [
+        "巴恩斯的速记日记由科莱布斯警长保存在柯南比警亭，她能够协助解读。",
+        "她能够解读巴恩斯的速记日记，但不知道日记没有记载的额外调查事实。"
+      ]
+    },
+    {
+      "npc_id": "patrick_wenslow",
+      "name": "帕特里克温斯罗",
+      "location_id": "mellgrove_studio",
+      "status": "沉迷完成魂雕",
+      "hit_points": 10,
+      "relation_to_players": {},
+      "motivation": "以十二名受害者的血与黏土完成魂雕，让克苏鲁灵魂入驻其中。",
+      "conversation_facts": [
+        "他会否认认识失踪者，并声称林间小屋是私人工作室，不接待访客。"
+      ]
+    },
+    {
+      "npc_id": "byakhee_1",
+      "name": "拜亚基一号",
+      "location_id": "mellgrove_upper_floor",
+      "status": "听令守在拜亚基房间，若温斯罗警戒则转移到一层小型画廊",
+      "hit_points": 17,
+      "relation_to_players": {},
+      "motivation": "服从温斯罗的召唤与命令，攻击侵入者。"
+    },
+    {
+      "npc_id": "byakhee_2",
+      "name": "拜亚基二号",
+      "location_id": "mellgrove_upper_floor",
+      "status": "听令守在拜亚基房间，若温斯罗警戒则转移到一层小型画廊",
+      "hit_points": 16,
+      "relation_to_players": {},
+      "motivation": "服从温斯罗的召唤与命令，攻击侵入者。"
+    },
+    {
+      "npc_id": "byakhee_3",
+      "name": "拜亚基三号",
+      "location_id": "mellgrove_upper_floor",
+      "status": "听令守在拜亚基房间，若温斯罗警戒则在一层走廊巡逻",
+      "hit_points": 16,
+      "relation_to_players": {},
+      "motivation": "服从温斯罗的召唤与命令，攻击侵入者。"
+    }
+  ],
+  "clues": [
+    {
+      "clue_id": "bush_commission",
+      "title": "招聘剪报与巴恩斯地址",
+      "description": "伊丽莎白交出三个月前的招聘剪报、迈克尔照片，以及彼得·巴恩斯在赫特公馆的地址。",
+      "keywords": ["交谈", "招聘剪报", "巴恩斯", "委托"],
+      "node_id": "london_commission",
+      "location_id": "london_contact",
+      "require_skill": "交谈",
+      "require_success": false,
+      "san_impact": 0
+    },
+    {
+      "clue_id": "barnes_files",
+      "title": "巴恩斯的艺术剪报",
+      "description": "文件说明温斯罗是备受争议的神秘学艺术家，并给出他的伦敦住所与经纪人艾伦·琼斯的办公室地址；墙上的地图、火车时刻表和房东证词只把方向缩小到诺福克。",
+      "keywords": ["调查", "侦查", "文件", "剪报", "巴恩斯公寓"],
+      "node_id": "barnes_investigation",
+      "location_id": "barnes_apartment",
+      "require_skill": "侦查",
+      "alternative_skills": ["图书馆使用"],
+      "require_success": true,
+      "required_flags": ["access:barnes_apartment"],
+      "san_impact": 0
+    },
+    {
+      "clue_id": "cottage_photo",
+      "title": "林间小屋照片",
+      "description": "温斯罗伦敦住所的卧室照片写着“林间小屋，柯南比，1917”，直指诺福克森林。",
+      "keywords": ["调查", "侦查", "照片", "林间小屋", "卧室"],
+      "node_id": "wenslow_london_house",
+      "location_id": "wenslow_london_house",
+      "require_skill": "侦查",
+      "require_success": true,
+      "san_impact": 0,
+      "required_keywords_any": ["卧室", "照片"]
+    },
+    {
+      "clue_id": "truck_plate",
+      "title": "失窃货车牌照",
+      "description": "货车属于七周前失窃的车辆。窃贼团伙与温斯罗无直接关系，却意外暴露了他的秘密。",
+      "keywords": ["调查", "牌照", "货车", "图书馆"],
+      "node_id": "investigation_continues",
+      "location_id": "london_archive",
+      "require_skill": "图书馆使用",
+      "require_success": false,
+      "san_impact": 0,
+      "required_flags": ["truck_lead"]
+    },
+    {
+      "clue_id": "conby_route_record",
+      "title": "柯南比交通与地名记录",
+      "description": "诺福克地方志与火车时刻记录确认柯南比是地图标记所指的车站；从那里可继续向镇中心和北方森林调查。",
+      "keywords": ["诺福克", "柯南比", "地图", "时刻", "档案", "地产", "图书馆"],
+      "node_id": "investigation_continues",
+      "location_id": "london_archive",
+      "require_skill": "图书馆使用",
+      "require_success": true,
+      "san_impact": 0
+    },
+    {
+      "clue_id": "corridon_murder",
+      "title": "柯瑞顿办公室的异兽毛皮",
+      "description": "桌上的一小簇毛皮来自某种小型神话生物；尸体布满抓痕并被吸干血液，袭击者中枪后从三楼窗口飞离。",
+      "keywords": ["调查", "尸体", "毛皮", "克苏鲁神话", "办公室"],
+      "node_id": "corridon_murder",
+      "location_id": "corridon_office",
+      "require_skill": "克苏鲁神话",
+      "require_success": false,
+      "san_impact": 1
+    },
+    {
+      "clue_id": "calebs_diary",
+      "title": "巴恩斯的速记日记",
+      "description": "日记提到温斯罗家中正在进行特殊工作，并记录了温斯罗与迈克尔·布什的名字。",
+      "keywords": ["调查", "日记", "速记", "巴恩斯", "警长"],
+      "node_id": "norfolk_arrival",
+      "location_id": "conby_police",
+      "require_skill": "图书馆使用",
+      "require_success": false,
+      "san_impact": 0
+    },
+    {
+      "clue_id": "village_rumor",
+      "title": "镇民的森林传闻",
+      "description": "镇民确认温斯罗住在北方一英里外的林间小屋，巴恩斯十天前曾在旅馆过夜后消失。",
+      "keywords": ["交谈", "打听", "林间小屋", "巴恩斯", "森林"],
+      "node_id": "norfolk_arrival",
+      "location_id": "conby_village",
+      "require_skill": "交谈",
+      "require_success": false,
+      "san_impact": 0,
+      "required_keywords_any": ["温斯罗", "巴恩斯", "失踪", "林间小屋", "森林"]
+    },
+    {
+      "clue_id": "wenslow_lie",
+      "title": "温斯罗手上的红色痕迹",
+      "description": "温斯罗将手上的血色痕迹说成颜料；心理学检定可判断他的从容是刻意伪装。",
+      "keywords": ["心理学", "交谈", "红色痕迹", "谎言", "温斯罗"],
+      "node_id": "mellgrove_visit",
+      "location_id": "mellgrove_exterior",
+      "require_skill": "心理学",
+      "require_success": true,
+      "san_impact": 0
+    },
+    {
+      "clue_id": "real_magic",
+      "title": "真实的巫术副本",
+      "description": "书房藏书中的发霉古书描述了联系大邪神、召唤与支配拜亚基、上古印记，以及创造魂雕。",
+      "keywords": ["调查", "图书馆", "书房", "真实的巫术", "魔法书"],
+      "node_id": "mellgrove_infiltration",
+      "location_id": "mellgrove_ground_floor",
+      "require_skill": "图书馆使用",
+      "require_success": true,
+      "san_impact": 2
+    },
+    {
+      "clue_id": "barnes_bloodstain",
+      "title": "起居室扶手椅上的血迹",
+      "description": "血迹证明彼得·巴恩斯在这里遭到谋杀，楼梯通向更危险的二层与工作间。",
+      "keywords": ["调查", "侦查", "血迹", "扶手椅", "巴恩斯"],
+      "node_id": "mellgrove_infiltration",
+      "location_id": "mellgrove_ground_floor",
+      "require_skill": "侦查",
+      "require_success": false,
+      "san_impact": 0
+    },
+    {
+      "clue_id": "wenslow_notebook",
+      "title": "温斯罗的仪式笔记",
+      "description": "笔记完整记录了他如何诱骗十二名应聘者、混合鲜血与黏土，并杀害巴恩斯和柯瑞顿。",
+      "keywords": ["调查", "笔记", "仪式", "受害者", "工作间"],
+      "node_id": "mellgrove_infiltration",
+      "location_id": "mellgrove_upper_floor",
+      "require_skill": "侦查",
+      "require_success": false,
+      "san_impact": 2
+    },
+    {
+      "clue_id": "spirit_sculpture",
+      "title": "未完成的魂雕",
+      "description": "希腊运动员雕塑的红色来自高浓度鲜血；它不是作品，而是可容纳灵魂的新身体。",
+      "keywords": ["调查", "侦查", "魂雕", "雕塑", "工作间"],
+      "node_id": "mellgrove_infiltration",
+      "location_id": "mellgrove_studio",
+      "require_skill": "克苏鲁神话",
+      "require_success": false,
+      "san_impact": 1
+    },
+    {
+      "clue_id": "byakhee_guard",
+      "title": "拜亚基的巢穴",
+      "description": "被破坏的家具、血腥气和异形守卫证明温斯罗已能命令拜亚基攻击侵入者。",
+      "keywords": ["调查", "侦查", "拜亚基", "巢穴", "二层"],
+      "node_id": "mellgrove_infiltration",
+      "location_id": "mellgrove_upper_floor",
+      "require_skill": "侦查",
+      "require_success": false,
+      "san_impact": 2
+    },
+    {
+      "clue_id": "attic_bodies",
+      "title": "阁楼中的十三具尸体",
+      "description": "密封阁楼里有十三具腐烂尸体，迈克尔·布什就在其中；这证实十二名应聘者、巴恩斯和迈克尔都没能活着离开。",
+      "keywords": ["调查", "侦查", "阁楼", "尸体", "迈克尔", "老鼠"],
+      "node_id": "mellgrove_infiltration",
+      "location_id": "mellgrove_attic",
+      "require_skill": "侦查",
+      "require_success": false,
+      "san_impact": 2
+    }
+  ]
+}

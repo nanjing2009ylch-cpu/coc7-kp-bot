@@ -1,0 +1,45 @@
+# Python and local environments
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Local secrets and configuration
+**/config/ai_kp.env
+**/.env
+*.secret
+
+# Runtime data, logs, sessions, and blind-test exports
+**/data/exports/
+**/data/logs/
+**/data/sessions/
+**/data/uploads/
+**/data/runtime_*.json
+**/data/*session*.json
+**/data/*report*.json
+**/data/*.jsonl
+**/data/*.log
+
+# Large local rulebook source and generated indexes
+**/data/*.pdf
+**/data/*_index.tsv
+**/data/*.json
+**/data/*_kb*.json
+
+# Local editor and temporary files
+.idea/
+.vscode/
+tmp/
+outputs/
+*.tmp
+*.bak
+
+# Bundled third-party applications are not part of this repository
+MaiBot/
+MaiBot-Napcat-Adapter/
+NapCat/
+SillyTavern/
+_tmp_cc-switch/
