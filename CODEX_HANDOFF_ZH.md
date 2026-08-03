@@ -9,6 +9,7 @@
 - GitHub：`https://github.com/nanjing2009ylch-cpu/coc7-kp-bot`
 - 远程主分支：`main`
 - 本地开发分支：`codex/blind-run-critical-fixes`，跟踪 `origin/main`
+- 最新提交：`d06941f`，已推送到远程同名分支；PR：`https://github.com/nanjing2009ylch-cpu/coc7-kp-bot/pull/new/codex/blind-run-critical-fixes`
 - WebUI：默认 `http://127.0.0.1:8765`；本机曾使用 `8766`
 - 自动化测试：源码 `245/245`，发行包 `244/244`，两侧烟雾测试通过；发行包少 1 项开发侧 AI 配置回归，不影响运行时
 
@@ -46,7 +47,7 @@
 
 1. 若要继续完整终局盲测，使用新的 `run-name` 从零开局；不要把 r47 的 `.partial.json` 当作终局。
 2. 重启已运行的 WebUI 后，入口文案修复才会加载；默认地址仍为 `http://127.0.0.1:8765`。
-3. 发布前重新生成发行包压缩文件，并检查源码/发行包哈希一致。
+3. 收尾版压缩包已生成：`CoC7_KP_Bot_发行包_最终版_20260803.zip`；其中不含配置密钥、上传记录、缓存和日志。
 
 ## 接手命令
 
