@@ -2,14 +2,21 @@ from __future__ import annotations
 
 import argparse
 import atexit
+from copy import deepcopy
 import json
 import os
 import re
+import sys
 import time
 from pathlib import Path
 from typing import Dict, List, Optional
 from urllib import request
 from urllib.error import HTTPError
+
+# Support both `python -m coc7_kp_bot.scripts_iterative_blind_test` and the
+# documented direct-file invocation from the repository root.
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from coc7_kp_bot.ai_kp import OpenAICompatNarrator, normalize_openai_chat_endpoint
 from coc7_kp_bot.dice import DiceRoller
@@ -66,6 +73,20 @@ def _release_run_lock(handle) -> None:
 class BlindPlayerAgent:
     """Choose actions from player-visible text only."""
 
+    # Keep the blind-run contract explicit.  The evaluator owns the module and
+    # telemetry, but the player model receives only this public card subset and
+    # the two message types a real player can see in chat.
+    _PUBLIC_PROFILE_FIELDS = (
+        "name",
+        "occupation",
+        "age",
+        "gender",
+        "skills",
+        "inventory",
+        "notes",
+    )
+    _PLAYER_VISIBLE_ROLES = frozenset({"kp", "player"})
+
     def __init__(self, endpoint: str, model: str, api_key: str, timeout_seconds: int = 45) -> None:
         self.endpoint = normalize_openai_chat_endpoint(endpoint)
         self.model = model
@@ -75,6 +96,54 @@ class BlindPlayerAgent:
         self.last_raw_response = ""
         self.last_latency_ms = 0
         self.last_attempts = 0
+        self.last_input_audit: Dict[str, object] = {}
+
+    @classmethod
+    def build_player_visible_context(
+        cls,
+        public_profile: Dict[str, object],
+        transcript: List[Dict[str, str]],
+    ) -> tuple[Dict[str, object], List[Dict[str, str]], Dict[str, object]]:
+        """Build the only context allowed to cross into the player-model request.
+
+        The caller may hold a richer engine/session object, and a transcript may
+        contain diagnostic records while a run is being assembled.  Copying a
+        whitelist here prevents accidental metadata leakage even when a caller
+        passes those richer dictionaries by mistake.
+        """
+        source_profile = public_profile if isinstance(public_profile, dict) else {}
+        safe_profile = {
+            field: deepcopy(source_profile[field])
+            for field in cls._PUBLIC_PROFILE_FIELDS
+            if field in source_profile
+        }
+        safe_transcript: List[Dict[str, str]] = []
+        excluded_roles: set[str] = set()
+        excluded_messages = 0
+        for message in transcript if isinstance(transcript, list) else []:
+            if not isinstance(message, dict):
+                excluded_messages += 1
+                excluded_roles.add("<non-dict>")
+                continue
+            role = str(message.get("role", "")).strip().lower()
+            if role not in cls._PLAYER_VISIBLE_ROLES:
+                excluded_messages += 1
+                excluded_roles.add(role or "<missing>")
+                continue
+            if "content" not in message:
+                excluded_messages += 1
+                excluded_roles.add(f"{role}:missing-content")
+                continue
+            safe_transcript.append({"role": role, "content": str(message.get("content", ""))})
+        audit = {
+            "allowed_profile_fields": list(cls._PUBLIC_PROFILE_FIELDS),
+            "sent_profile_fields": sorted(safe_profile),
+            "allowed_transcript_roles": sorted(cls._PLAYER_VISIBLE_ROLES),
+            "sent_transcript_messages": len(safe_transcript),
+            "excluded_transcript_messages": excluded_messages,
+            "excluded_transcript_roles": sorted(excluded_roles),
+        }
+        return safe_profile, safe_transcript, audit
 
     @staticmethod
     def extract_player_visible_clue_ledger(transcript: List[Dict[str, str]]) -> List[str]:
@@ -200,6 +269,10 @@ class BlindPlayerAgent:
     def choose_action(self, public_profile: Dict[str, object], transcript: List[Dict[str, str]]) -> Dict[str, object]:
         self.last_error = ""
         self.last_raw_response = ""
+        public_profile, transcript, self.last_input_audit = self.build_player_visible_context(
+            public_profile,
+            transcript,
+        )
         recent = transcript[-10:]
         clue_ledger = self.extract_player_visible_clue_ledger(transcript)
         location_ledger = self.extract_player_visible_location_ledger(transcript)
@@ -252,6 +325,27 @@ class BlindPlayerAgent:
         parsed = self._parse_response(content)
         action = str(parsed.get("action", "")).strip()
         reason = str(parsed.get("reason", "")).strip()
+        if content and (not action or self._action_looks_truncated(action)):
+            repaired_content = self._request(
+                messages
+                + [
+                    {"role": "assistant", "content": content},
+                    {
+                        "role": "user",
+                        "content": (
+                            "你的上一条内容没有给出可执行的完整 ACTION，或 ACTION 被截断。"
+                            "请立刻把刚才的思路压缩成一条具体、完整的单步玩家行动，"
+                            "不要解释过程，只返回两行：ACTION: 一条行动；REASON: 一句理由。"
+                        ),
+                    },
+                ]
+            )
+            repaired = self._parse_response(repaired_content)
+            repaired_action = str(repaired.get("action", "")).strip()
+            if repaired_action and not self._action_looks_truncated(repaired_action):
+                self.last_raw_response = repaired_content
+                action = repaired_action
+                reason = str(repaired.get("reason", "")).strip()
         last_kp_message = next(
             (str(message.get("content", "")) for message in reversed(transcript) if message.get("role") == "kp"),
             "",
@@ -330,7 +424,13 @@ class BlindPlayerAgent:
             action = f"继续前往{pending_visible_destination}"
             reason = f"上一回合公开回复表明前往{pending_visible_destination}的旅程尚未完成。"
         if not action:
-            action = "我检查并整理目前公开的照片、剪报、地址和已知线索。"
+            action = self._fallback_public_action(
+                transcript=transcript,
+                location_ledger=location_ledger,
+                latest_destinations=latest_destinations,
+                current_visible_location=current_visible_location,
+                pending_visible_destination=pending_visible_destination,
+            )
             detail = self.last_error or "响应没有完整 ACTION 行"
             reason = f"AI 玩家失败：{detail}；使用不引入新事实的保底行动。"
             return {"action": action, "reason": reason, "fallback": True}
@@ -354,6 +454,69 @@ class BlindPlayerAgent:
         action = re.split(r"(?:，|,)?(?:随后|然后|之后再)", action, maxsplit=1)[0].strip()
         return {"action": action, "reason": reason, "fallback": False}
 
+    @staticmethod
+    def _action_looks_truncated(action: str) -> bool:
+        text = str(action or "").strip()
+        return len(text) < 8 or text.endswith(("的", "上", "巴", "与", "在"))
+
+    @staticmethod
+    def _fallback_public_action(
+        transcript: List[Dict[str, str]],
+        location_ledger: List[str],
+        latest_destinations: List[str],
+        current_visible_location: str,
+        pending_visible_destination: str,
+    ) -> str:
+        """Keep a blind run moving using only facts visible in its transcript."""
+        if pending_visible_destination:
+            return f"继续前往{pending_visible_destination}"
+        visited = "、".join(location_ledger)
+        unvisited = next(
+            (destination for destination in latest_destinations if destination not in visited),
+            "",
+        )
+        recent_kp = "\n".join(
+            str(message.get("content", ""))
+            for message in transcript[-4:]
+            if message.get("role") == "kp"
+        )
+        recent_actions = [
+            str(message.get("content", "")).strip()
+            for message in transcript[-6:]
+            if message.get("role") == "player"
+        ]
+        neighbour_action = "我向现场那位邻居礼貌打招呼，询问她是否知道委托目标最近的去向"
+        if (
+            any(term in recent_kp for term in ("灰发", "邻居", "半开的门", "有人看着", "走廊尽头"))
+            and neighbour_action not in recent_actions
+        ):
+            return neighbour_action
+        public_target = next(
+            (
+                match.group(1).strip()
+                for pattern in (
+                    r"(?:前往|去了|去往|指向|地址是)([\u4e00-\u9fff·]{2,12})",
+                    r"([\u4e00-\u9fff·]{2,12})说.{0,8}(?:回来|失踪|离开)",
+                )
+                for match in re.finditer(pattern, recent_kp)
+                if match.group(1).strip() not in visited
+            ),
+            "",
+        )
+        if public_target:
+            return f"我前往{public_target}，跟进刚刚公开提到的方向"
+        if unvisited:
+            return f"我前往{unvisited}，跟进刚刚确认的公开线索"
+        interview_action = "我向刚才的委托人继续询问目前公开材料中尚未确认的细节"
+        if (
+            any(term in recent_kp for term in ("委托人", "剪报", "照片", "公开材料", "文件", "地址"))
+            and interview_action not in recent_actions
+        ):
+            return interview_action
+        if current_visible_location:
+            return f"我在{current_visible_location}向现场的人询问与当前调查有关的公开情况"
+        return "我观察周围环境和在场人物，寻找一个可以直接跟进的公开线索"
+
     def _request(self, messages: List[Dict[str, str]]) -> str:
         started = time.perf_counter()
         self.last_latency_ms = 0
@@ -362,7 +525,9 @@ class BlindPlayerAgent:
             "model": self.model,
             "messages": messages,
             "temperature": 0.8,
-            "max_tokens": 240,
+            # Reasoning models may spend most of a small budget in
+            # reasoning_content and never emit the required ACTION line.
+            "max_tokens": 700,
         }
         for attempt in range(3):
             self.last_attempts = attempt + 1
@@ -385,6 +550,13 @@ class BlindPlayerAgent:
                         str(item.get("text", "")) if isinstance(item, dict) else str(item)
                         for item in content
                     )
+                # Some OpenAI-compatible reasoning models put the only usable
+                # answer in reasoning_content and leave content empty. This is
+                # test-agent input only; production KP output never exposes it.
+                if not content and isinstance(message, dict):
+                    reasoning_content = message.get("reasoning_content")
+                    if isinstance(reasoning_content, str):
+                        content = reasoning_content
                 if isinstance(content, str) and content.strip():
                     self.last_error = ""
                     self.last_latency_ms = round((time.perf_counter() - started) * 1000)
@@ -613,6 +785,17 @@ def _evaluate_run(engine: CoC7GameEngine, turns: List[Dict[str, object]]) -> Dic
         "hints": len(hints),
         "duplicate_adjacent_responses": duplicate_pairs,
         "player_agent_fallbacks": player_agent_fallbacks,
+        "blind_input_excluded_messages": sum(
+            int(turn.get("player_input_audit", {}).get("excluded_transcript_messages", 0) or 0)
+            for turn in turns
+        ),
+        "blind_input_excluded_roles": sorted(
+            {
+                str(role)
+                for turn in turns
+                for role in turn.get("player_input_audit", {}).get("excluded_transcript_roles", [])
+            }
+        ),
         "player_agent_avg_latency_ms": round(sum(player_latencies) / max(1, len(player_latencies))),
         "player_agent_max_latency_ms": max(player_latencies, default=0),
         "kp_ai_avg_latency_ms": round(sum(kp_latencies) / max(1, len(kp_latencies))) if kp_latencies else 0,
@@ -642,6 +825,9 @@ def _write_outputs(
         "blindness_contract": {
             "player_input_sources": ["public_character_profile", "player_visible_transcript"],
             "excluded_from_player": ["module_json", "story_nodes", "flags", "telemetry", "undiscovered_clues"],
+            "enforced_by": "BlindPlayerAgent.build_player_visible_context",
+            "allowed_profile_fields": list(BlindPlayerAgent._PUBLIC_PROFILE_FIELDS),
+            "allowed_transcript_roles": sorted(BlindPlayerAgent._PLAYER_VISIBLE_ROLES),
         },
         "briefing": briefing,
         "turns": turns,
@@ -686,6 +872,8 @@ def _write_outputs(
         f"- 有效进展回合：{evaluation['progress_turns']}",
         f"- 提示触发：{evaluation['hints']}",
         f"- 玩家 Agent 保底：{evaluation['player_agent_fallbacks']}",
+        f"- 盲输入被过滤的消息：{evaluation['blind_input_excluded_messages']}",
+        f"- 盲输入被过滤的角色：{', '.join(evaluation['blind_input_excluded_roles']) or '无'}",
         f"- 玩家 Agent 平均/最大延迟：{evaluation['player_agent_avg_latency_ms']} / {evaluation['player_agent_max_latency_ms']} ms",
         f"- KP AI 平均/最大延迟：{evaluation['kp_ai_avg_latency_ms']} / {evaluation['kp_ai_max_latency_ms']} ms",
         f"- 测试基础设施有效：{evaluation['infrastructure_valid']}",
@@ -706,15 +894,22 @@ def _write_checkpoint(
     briefing: str,
     turns: List[Dict[str, object]],
     engine: CoC7GameEngine,
+    *,
+    status: str = "running",
+    error: str = "",
 ) -> None:
     assert engine.session is not None
     out_dir.mkdir(parents=True, exist_ok=True)
     payload = {
         "run_name": run_name,
-        "status": "running",
+        "status": status,
+        "error": error,
         "blindness_contract": {
             "player_input_sources": ["public_character_profile", "player_visible_transcript"],
             "excluded_from_player": ["module_json", "story_nodes", "flags", "telemetry", "undiscovered_clues"],
+            "enforced_by": "BlindPlayerAgent.build_player_visible_context",
+            "allowed_profile_fields": list(BlindPlayerAgent._PUBLIC_PROFILE_FIELDS),
+            "allowed_transcript_roles": sorted(BlindPlayerAgent._PLAYER_VISIBLE_ROLES),
         },
         "module_path": engine.module_path,
         "briefing": briefing,
@@ -841,42 +1036,84 @@ def main() -> int:
             break
         consecutive_player_failures += 1
 
-    for turn_number in range(len(turns) + 1, max(1, args.max_turns) + 1):
-        choice = player.choose_action(profile, transcript)
-        is_fallback = bool(choice.get("fallback"))
-        consecutive_player_failures = consecutive_player_failures + 1 if is_fallback else 0
-        response = engine.process_action(args.player_id, str(choice["action"]))
-        telemetry = engine.get_last_action_telemetry()
-        turns.append(
-            {
-                "turn": turn_number,
-                "reason": choice["reason"],
-                "action": choice["action"],
-                "response": response,
-                "telemetry": telemetry,
-                "player_agent_fallback": is_fallback,
-                "player_agent_error": player.last_error,
-                "player_agent_latency_ms": player.last_latency_ms,
-                "player_agent_attempts": player.last_attempts,
-                "player_agent_raw_response": player.last_raw_response if is_fallback else "",
-            }
+    run_status = "completed"
+    stop_reason = "max_turns_reached"
+    run_error = ""
+    try:
+        for turn_number in range(len(turns) + 1, max(1, args.max_turns) + 1):
+            try:
+                choice = player.choose_action(profile, transcript)
+                is_fallback = bool(choice.get("fallback"))
+                consecutive_player_failures = consecutive_player_failures + 1 if is_fallback else 0
+                response = engine.process_action(args.player_id, str(choice["action"]))
+            except KeyboardInterrupt:
+                run_status = "interrupted"
+                stop_reason = "keyboard_interrupt"
+                run_error = "测试被人工中断。"
+                print("aborted=keyboard_interrupt", flush=True)
+                break
+            except Exception as exc:
+                run_status = "failed"
+                stop_reason = "turn_exception"
+                run_error = f"{type(exc).__name__}: {exc}"
+                print(f"aborted=turn_exception error={run_error}", flush=True)
+                break
+
+            telemetry = engine.get_last_action_telemetry()
+            turns.append(
+                {
+                    "turn": turn_number,
+                    "reason": choice["reason"],
+                    "action": choice["action"],
+                    "response": response,
+                    "telemetry": telemetry,
+                    "player_agent_fallback": is_fallback,
+                    "player_agent_error": player.last_error,
+                    "player_agent_latency_ms": player.last_latency_ms,
+                    "player_agent_attempts": player.last_attempts,
+                    "player_input_audit": dict(player.last_input_audit),
+                    "player_agent_raw_response": player.last_raw_response if is_fallback else "",
+                }
+            )
+            transcript.extend(
+                [
+                    {"role": "player", "content": choice["action"]},
+                    {"role": "kp", "content": response},
+                ]
+            )
+            _write_checkpoint(out_dir, args.run_name, briefing, turns, engine)
+            print(f"turn={turn_number} node={engine.session.current_node_id} location={engine.session.current_location_id}", flush=True)
+            if consecutive_player_failures >= 3:
+                stop_reason = "player_agent_failed_three_consecutive_turns"
+                print("aborted=player_agent_failed_three_consecutive_turns", flush=True)
+                break
+            if not engine.module.story_nodes[engine.session.current_node_id].transitions:
+                stop_reason = "terminal_node"
+                break
+            time.sleep(1.0)
+    except KeyboardInterrupt:
+        run_status = "interrupted"
+        stop_reason = "keyboard_interrupt"
+        run_error = "测试被人工中断。"
+        print("aborted=keyboard_interrupt", flush=True)
+    finally:
+        # Leave a truthful checkpoint even when a provider or parser fails
+        # between two normal turn checkpoints, so resume is diagnosable.
+        _write_checkpoint(
+            out_dir,
+            args.run_name,
+            briefing,
+            turns,
+            engine,
+            status=run_status,
+            error=run_error,
         )
-        transcript.extend(
-            [
-                {"role": "player", "content": choice["action"]},
-                {"role": "kp", "content": response},
-            ]
-        )
-        _write_checkpoint(out_dir, args.run_name, briefing, turns, engine)
-        print(f"turn={turn_number} node={engine.session.current_node_id} location={engine.session.current_location_id}", flush=True)
-        if consecutive_player_failures >= 3:
-            print("aborted=player_agent_failed_three_consecutive_turns", flush=True)
-            break
-        if not engine.module.story_nodes[engine.session.current_node_id].transitions:
-            break
-        time.sleep(1.0)
 
     evaluation = _evaluate_run(engine, turns)
+    evaluation["run_status"] = run_status
+    evaluation["stop_reason"] = stop_reason
+    if run_error:
+        evaluation["run_error"] = run_error
     _write_outputs(out_dir, args.run_name, engine, briefing, turns, evaluation)
     print(json.dumps(evaluation, ensure_ascii=False, indent=2))
     return 0

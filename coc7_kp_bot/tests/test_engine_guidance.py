@@ -72,6 +72,28 @@ class EngineGuidanceTests(unittest.TestCase):
         self.assertNotIn("停滞", message)
         self.assertEqual(engine.get_last_action_telemetry()["progress"]["stall_rounds"], 11)
 
+    def test_stall_hint_uses_world_actions_instead_of_skill_names(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine()
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_node_id = "mellgrove_infiltration"
+        engine.session.current_location_id = "mellgrove_studio"
+        engine.session.players["p1"].status.location_id = "mellgrove_studio"
+
+        hint = engine._build_stall_hint(
+            level=1,
+            player_id="p1",
+            node_id="mellgrove_infiltration",
+            location_id="mellgrove_studio",
+            clue_exhausted=False,
+        )
+
+        self.assertIn("线索提醒", hint)
+        self.assertNotIn("克苏鲁神话", hint)
+        self.assertNotIn("侦查", hint)
+        self.assertNotIn("技能", hint)
+
     def test_returning_to_an_unfinished_lead_resets_stall(self) -> None:
         root = Path(__file__).resolve().parents[1]
         engine = CoC7GameEngine()
@@ -204,6 +226,44 @@ class EngineGuidanceTests(unittest.TestCase):
         self.assertIn("后续内容被水渍与折痕遮住", message)
         self.assertNotIn("等待你下一步行动", message)
 
+    def test_dangling_provider_clause_gets_a_complete_diegetic_ending(self) -> None:
+        engine = self._build_engine()
+
+        message = engine._finalize_player_narration("锁舌咬合得很紧，像是从")
+
+        self.assertNotIn("从。", message)
+        self.assertTrue(message.endswith("。"))
+
+    def test_empty_narration_gives_a_concrete_ordinary_purchase_result(self) -> None:
+        engine = self._build_engine()
+        before_location = engine.session.current_location_id
+        before_clues = set(engine.session.discovered_clues)
+
+        message = engine.process_action("p1", "我去五金店买工具")
+
+        self.assertIn("买到了", message)
+        self.assertIn("工具", message)
+        self.assertNotIn("现场暂时没有给出明确回应", message)
+        self.assertEqual(engine.session.current_location_id, before_location)
+        self.assertEqual(engine.session.discovered_clues, before_clues)
+
+    def test_impossible_destination_has_a_period_grounded_failure_result(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine()
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        before_location = engine.session.current_location_id
+        before_node = engine.session.current_node_id
+
+        message = engine.process_action("p1", "我前往月球基地")
+
+        self.assertIn("1922年", message)
+        self.assertIn("无法把人送往月球", message)
+        self.assertNotIn("地点不存在", message)
+        self.assertNotIn("现场暂时没有给出明确回应", message)
+        self.assertEqual(engine.session.current_location_id, before_location)
+        self.assertEqual(engine.session.current_node_id, before_node)
+
     def test_unclosed_ascii_quote_is_closed(self) -> None:
         engine = self._build_engine()
 
@@ -333,6 +393,26 @@ class EngineGuidanceTests(unittest.TestCase):
         self.assertEqual(engine.session.current_location_id, "barnes_apartment")
         self.assertIn("对应的就是当前所在的巴恩斯公寓", message)
         self.assertIn("没有前往新的地点", message)
+
+    def test_authorized_entry_does_not_claim_that_entry_failed(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine()
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.process_action("p1", "我前往赫特公馆")
+        engine.process_action(
+            "p1",
+            "我向狄更斯夫人说明来意并询问巴恩斯的情况",
+        )
+
+        message = engine.process_action(
+            "p1",
+            "接受狄更斯夫人的备用钥匙，请她协助打开房门并进入巴恩斯公寓",
+        )
+
+        self.assertIn("巴恩斯公寓现在可以进入", message)
+        self.assertNotIn("没有前往新的地点", message)
+        self.assertNotIn("只能留在原地", message)
 
     def test_named_local_subarea_is_not_reported_as_an_alias_mistake(self) -> None:
         root = Path(__file__).resolve().parents[1]
@@ -636,6 +716,51 @@ class EngineGuidanceTests(unittest.TestCase):
             ("paragraph_cleanup", "full_fallback"),
         )
 
+    def test_grounded_present_npc_paraphrase_is_not_rejected_as_witness_testimony(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        narrator = CreativeGroundedNarrator(
+            "搬运者停下手里的活，皱着眉说：\"温斯罗先生最近没在这里住，我们只是替人搬走屋内艺术品。\""
+        )
+        engine = CoC7GameEngine(narrator=narrator)
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_node_id = "wenslow_london_house"
+        engine.session.current_location_id = "wenslow_london_house"
+        engine.session.players["p1"].status.location_id = "wenslow_london_house"
+
+        message = engine.process_action("p1", "我询问三名陌生男子温斯罗是否在这里以及他们在搬什么")
+
+        self.assertIn("温斯罗先生最近没在这里住", message)
+        self.assertNotIn(
+            "unsupported_witness_testimony",
+            engine.get_last_action_telemetry()["narrative_guard"]["reasons"],
+        )
+
+    def test_visible_arrival_fact_is_not_rejected_as_unregistered_evidence(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        narrator = CreativeGroundedNarrator("车尾牌照清晰可见，半开的东门后是一段昏暗走廊。")
+        engine = CoC7GameEngine(narrator=narrator)
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+
+        engine.process_action("p1", "我去温斯罗伦敦住所")
+        telemetry = engine.get_last_action_telemetry()
+
+        self.assertNotIn("plot_evidence_claim_without_record", telemetry["narrative_guard"]["reasons"])
+
+    def test_background_lamp_anomaly_is_not_treated_as_witness_testimony(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine(narrator=FactViolatingNarrator("煤气灯忽明忽暗，楼梯口的老妇人只是安静地看着你。"))
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+
+        engine.process_action("p1", "我安静地等待片刻")
+
+        self.assertNotIn(
+            "unsupported_witness_anomaly",
+            engine.get_last_action_telemetry()["narrative_guard"]["reasons"],
+        )
+
     def test_ai_dialogue_allows_authorized_year_and_known_artifact(self) -> None:
         root = Path(__file__).resolve().parents[1]
         narrator = CreativeGroundedNarrator(
@@ -838,6 +963,29 @@ class EngineGuidanceTests(unittest.TestCase):
         self.assertIn("unsupported_specific_detail", telemetry["narrative_guard"]["reasons"])
         self.assertIn("伦敦晚报", telemetry["narrative_guard"]["raw_narration"])
 
+    def test_mundane_register_prop_is_allowed_with_registered_inn_testimony(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine(
+            narrator=CreativeGroundedNarrator(
+                "旅馆老板从柜台下面翻出一本泛黄的登记簿，用手指敲了敲其中一行，"
+                "随后确认巴恩斯十天前住过一晚，行李后来交给警长保管。"
+            )
+        )
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_node_id = "norfolk_arrival"
+        engine.session.current_location_id = "conby_village"
+        engine.session.players["p1"].status.location_id = "conby_village"
+
+        message = engine.process_action("p1", "向旅馆老板询问巴恩斯是否在这里住过")
+
+        self.assertIn("登记簿", message)
+        self.assertIn("conby_inn_testimony", engine.session.discovered_clues)
+        self.assertNotIn(
+            "unsupported_specific_detail",
+            engine.get_last_action_telemetry()["narrative_guard"]["reasons"],
+        )
+
     def test_narrative_guard_rejects_invented_evidence_and_bystanders(self) -> None:
         engine = self._build_engine()
         engine.narrator = FactViolatingNarrator(
@@ -911,6 +1059,76 @@ class EngineGuidanceTests(unittest.TestCase):
         )
         self.assertEqual(mad_art_engine._extract_move_target("我回到伦敦委托会面"), "伦敦委托会面")
 
+    def test_departure_location_does_not_override_fuzzy_destination(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine()
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_node_id = "alan_jones_visit"
+        engine.session.current_location_id = "alan_jones_office"
+        engine.session.players["p1"].status.location_id = "alan_jones_office"
+        action = "离开艾伦琼斯办公室，前往巴恩斯剪报中记录的温斯罗伦敦住址实地查看"
+
+        target = engine._extract_move_target(action)
+        self.assertIsNotNone(target)
+        self.assertEqual(engine._resolve_location_id(target), "wenslow_london_house")
+        engine.process_action("p1", action)
+
+        self.assertEqual(engine.session.current_location_id, "wenslow_london_house")
+        self.assertEqual(
+            engine.get_last_action_telemetry()["movement_intent"]["resolved_target"],
+            "wenslow_london_house",
+        )
+
+    def test_departure_action_stops_destination_before_investigation_purpose(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine()
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_node_id = "barnes_investigation"
+        engine.session.current_location_id = "barnes_apartment"
+        engine.session.players["p1"].status.location_id = "barnes_apartment"
+        action = (
+            "向房东道谢告别，离开巴恩斯公寓，"
+            "前往诺福克追踪巴恩斯十天前的行程线索"
+        )
+
+        target = engine._extract_move_target(action)
+        self.assertEqual(target, "诺福克")
+        self.assertEqual(engine._resolve_location_id(target), "conby_station")
+
+        message = engine.process_action("p1", action)
+
+        self.assertEqual(engine.session.current_location_id, "london_archive")
+        self.assertIn("本回合先抵达：伦敦档案馆与车站", message)
+        self.assertEqual(
+            engine.get_last_action_telemetry()["movement_intent"]["resolved_target"],
+            "conby_station",
+        )
+
+    def test_multihop_arrival_cannot_be_narrated_as_final_destination(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine(
+            narrator=CreativeGroundedNarrator(
+                "你已经抵达巴恩斯住所，门边的人向你说明他刚从诺福克回来。"
+            )
+        )
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_node_id = "alan_jones_visit"
+        engine.session.current_location_id = "alan_jones_office"
+        engine.session.players["p1"].status.location_id = "alan_jones_office"
+
+        message = engine.process_action("p1", "离开艾伦琼斯办公室，前往彼得·巴恩斯的住所")
+
+        self.assertEqual(engine.session.current_location_id, "london_contact")
+        self.assertIn("本回合先抵达：伦敦委托会面", message)
+        self.assertNotIn("已经抵达巴恩斯住所", message)
+        self.assertIn(
+            "premature_final_destination_claim",
+            engine.get_last_action_telemetry()["narrative_guard"]["reasons"],
+        )
+
     def test_natural_go_action_updates_location_and_story_context(self) -> None:
         root = Path(__file__).resolve().parents[1]
         engine = CoC7GameEngine()
@@ -934,6 +1152,44 @@ class EngineGuidanceTests(unittest.TestCase):
         self.assertIn("cottage_photo", engine.session.discovered_clues)
         self.assertIn("clue:cottage_photo", engine.session.flags)
 
+    def test_player_clue_text_hides_gm_rule_resolution_details(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine(dice=SeqDice(d100_values=[19]))
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_node_id = "wenslow_london_house"
+        engine.session.current_location_id = "wenslow_london_house"
+        engine.session.players["p1"].status.location_id = "wenslow_london_house"
+
+        message = engine.process_action(
+            "p1",
+            "观察被搬出的画作和雕塑上的标签、签名或不寻常细节 [技能:侦查]",
+        )
+
+        self.assertIn("克苏鲁草图", message)
+        self.assertNotIn("克苏鲁神话检定", message)
+        self.assertNotIn("SAN", message)
+        self.assertNotIn("损失 1 点", message)
+
+    def test_failed_check_cannot_be_narrated_as_a_confirmed_clue(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine(
+            dice=SeqDice(d100_values=[99]),
+            narrator=CreativeGroundedNarrator("你成功确认血迹证明了巴恩斯在这里遭到谋杀。"),
+        )
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_node_id = "mellgrove_infiltration"
+        engine.session.current_location_id = "mellgrove_ground_floor"
+        engine.session.players["p1"].status.location_id = "mellgrove_ground_floor"
+
+        message = engine.process_action("p1", "调查起居室扶手椅上的血迹 [技能:侦查]")
+
+        self.assertNotIn("成功确认", message)
+        self.assertNotIn("证明了", message)
+        self.assertIn("未能确认", message)
+        self.assertEqual(engine.get_last_action_telemetry()["check"]["success"], False)
+
     def test_archive_research_requires_explicit_skill_and_observed_plate(self) -> None:
         root = Path(__file__).resolve().parents[1]
         engine = CoC7GameEngine(dice=SeqDice(d100_values=[30]))
@@ -949,6 +1205,53 @@ class EngineGuidanceTests(unittest.TestCase):
         telemetry = engine.get_last_action_telemetry()
         self.assertEqual(telemetry["check"]["skill"], "图书馆使用")
         self.assertIn("truck_plate", engine.session.discovered_clues)
+
+    def test_wenslow_arrival_hides_gm_skill_and_escape_instructions(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine(narrator=RuleBasedNarrator())
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+
+        message = engine.process_action("p1", "我前往温斯罗伦敦住所")
+
+        self.assertIn("三名陌生男子", message)
+        self.assertIn("车尾牌照清晰可见", message)
+        self.assertNotIn("需要潜行与侦查", message)
+        self.assertNotIn("被发现后", message)
+        self.assertNotIn("向东南方向逃走", message)
+        self.assertNotIn("STR 14", message)
+
+    def test_recording_truck_plate_does_not_reveal_hidden_house_layout(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine(dice=SeqDice(d100_values=[30]), narrator=RuleBasedNarrator())
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.process_action("p1", "我前往温斯罗伦敦住所")
+
+        message = engine.process_action("p1", "我观察货车并记录车尾牌照 [技能:侦查]")
+
+        self.assertIn("truck_lead", engine.session.flags)
+        self.assertNotIn("london_house_layout", engine.session.discovered_clues)
+        self.assertNotIn("温斯罗伦敦住宅结构", message)
+        self.assertNotIn("地下室", message)
+        self.assertNotIn("阁楼", message)
+
+    def test_indoor_layout_clue_uses_player_facing_description(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine(dice=SeqDice(d100_values=[30]), narrator=RuleBasedNarrator())
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_node_id = "wenslow_london_house"
+        engine.session.current_location_id = "wenslow_london_house"
+        engine.session.players["p1"].status.location_id = "wenslow_london_house"
+
+        message = engine.process_action("p1", "我沿走廊逐间查看住宅房间布局 [技能:侦查]")
+
+        self.assertIn("london_house_layout", engine.session.discovered_clues)
+        self.assertIn("入口附近连着接待室", message)
+        self.assertNotIn("地下室", message)
+        self.assertNotIn("阁楼", message)
+        self.assertNotIn("窃贼搬空后", message)
 
     def test_skill_tag_is_not_parsed_as_a_movement_destination(self) -> None:
         root = Path(__file__).resolve().parents[1]
@@ -1090,6 +1393,50 @@ class EngineGuidanceTests(unittest.TestCase):
         message = engine.process_action("p1", "我询问费尔班克斯兄弟这些艺术品要送往哪里")
 
         self.assertIn("只声称正在替人搬走屋内艺术品", message)
+
+    def test_unrevealed_npc_identity_is_removed_from_player_narration(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine(
+            narrator=CreativeGroundedNarrator(
+                "费尔班克斯兄弟把最后一件画框装上车，杰弗里·劳森坐进驾驶室。\n\n"
+                "货车转过街角，半开的东门和昏暗走廊留在你面前。"
+            )
+        )
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_node_id = "wenslow_london_house"
+        engine.session.current_location_id = "wenslow_london_house"
+        engine.session.players["p1"].status.location_id = "wenslow_london_house"
+
+        message = engine.process_action("p1", "等三人离开后，从半开的东门进入温斯罗住所走廊")
+
+        self.assertNotIn("费尔班克斯", message)
+        self.assertNotIn("杰弗里", message)
+        self.assertIn("货车转过街角", message)
+        telemetry = engine.get_last_action_telemetry()["narrative_guard"]
+        self.assertIn("unrevealed_npc_identity:wenslow_thieves", telemetry["reasons"])
+        self.assertEqual(telemetry["resolution"], "paragraph_cleanup")
+
+    def test_player_can_explicitly_ask_an_unrevealed_npc_for_a_name(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine(
+            narrator=CreativeGroundedNarrator(
+                "其中一人回答，他们是费尔班克斯兄弟，驾驶货车的人叫杰弗里·劳森。"
+            )
+        )
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_node_id = "wenslow_london_house"
+        engine.session.current_location_id = "wenslow_london_house"
+        engine.session.players["p1"].status.location_id = "wenslow_london_house"
+
+        message = engine.process_action("p1", "我询问三名陌生男子叫什么名字")
+
+        self.assertIn("费尔班克斯兄弟", message)
+        self.assertNotIn(
+            "unrevealed_npc_identity:wenslow_thieves",
+            engine.get_last_action_telemetry()["narrative_guard"]["reasons"],
+        )
 
     def test_profession_target_is_preferred_over_person_mentioned_as_topic(self) -> None:
         root = Path(__file__).resolve().parents[1]
@@ -1334,7 +1681,8 @@ class EngineGuidanceTests(unittest.TestCase):
             "我利用记者的身份询问正在装车的搬运工这些艺术品要运往哪里",
         )
 
-        self.assertIn("费尔班克斯兄弟与杰弗里劳森直接回应", message)
+        self.assertIn("三名陌生男子直接回应", message)
+        self.assertNotIn("费尔班克斯兄弟与杰弗里劳森直接回应", message)
         self.assertNotIn("被你问到的记者", message)
 
     def test_player_profession_sentence_is_not_treated_as_addressed_role(self) -> None:
@@ -1363,7 +1711,8 @@ class EngineGuidanceTests(unittest.TestCase):
             "我自报记者身份，询问正在装车的搬运工这些艺术品要运往哪里",
         )
 
-        self.assertIn("费尔班克斯兄弟与杰弗里劳森直接回应", message)
+        self.assertIn("三名陌生男子直接回应", message)
+        self.assertNotIn("费尔班克斯兄弟与杰弗里劳森直接回应", message)
         self.assertNotIn("被你问到的记者", message)
 
     def test_mundane_scene_improvisation_uses_creative_narrator(self) -> None:
@@ -1424,7 +1773,7 @@ class EngineGuidanceTests(unittest.TestCase):
         self.assertNotIn("未完成的魂雕", hint)
         self.assertNotIn("十三具尸体", hint)
 
-    def test_stall_hint_suggests_available_skill_without_leaking_pending_clue(self) -> None:
+    def test_stall_hint_uses_world_actions_without_leaking_skill_or_pending_clue(self) -> None:
         root = Path(__file__).resolve().parents[1]
         engine = CoC7GameEngine()
         engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
@@ -1441,7 +1790,9 @@ class EngineGuidanceTests(unittest.TestCase):
             clue_exhausted=False,
         )
 
-        self.assertIn("克苏鲁神话", hint)
+        self.assertIn("说出", hint)
+        self.assertIn("重新观察", hint)
+        self.assertNotIn("克苏鲁神话", hint)
         self.assertNotIn("未完成的魂雕", hint)
         self.assertNotIn("灵魂的新身体", hint)
 
@@ -1494,6 +1845,40 @@ class EngineGuidanceTests(unittest.TestCase):
         self.assertIn("mellgrove_location_known", engine.session.flags)
         self.assertEqual(engine.session.current_node_id, "mellgrove_visit")
 
+    def test_escorting_npc_moves_with_explicit_player_travel(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine()
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_location_id = "conby_police"
+        engine.session.current_node_id = "norfolk_arrival"
+        engine.session.players["p1"].status.location_id = "conby_police"
+
+        engine.process_action("p1", "我请求科莱布斯警长带路前往北方林间小屋")
+
+        self.assertEqual(engine.session.current_location_id, "mellgrove_exterior")
+        self.assertEqual(engine.session.npcs["calebs"].location_id, "mellgrove_exterior")
+        self.assertIn("calebs", engine.get_last_action_telemetry()["movement_intent"]["escorted_npcs"])
+
+    def test_cross_location_npc_presence_is_rejected_but_historical_reference_is_allowed(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine(
+            narrator=FactViolatingNarrator("科莱布斯警长站在你身旁，拍了拍你的肩膀。")
+        )
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_node_id = "mellgrove_visit"
+        engine.session.current_location_id = "mellgrove_exterior"
+        engine.session.players["p1"].status.location_id = "mellgrove_exterior"
+
+        message = engine.process_action("p1", "我观察小屋外墙")
+
+        self.assertNotIn("科莱布斯警长站在你身旁", message)
+        self.assertIn(
+            "unavailable_npc_present:calebs",
+            engine.get_last_action_telemetry()["narrative_guard"]["reasons"],
+        )
+
     def test_location_sync_to_cottage_applies_arrival_flags(self) -> None:
         root = Path(__file__).resolve().parents[1]
         engine = CoC7GameEngine()
@@ -1523,6 +1908,24 @@ class EngineGuidanceTests(unittest.TestCase):
 
         self.assertEqual(engine.session.current_location_id, "mellgrove_upper_floor")
         self.assertEqual(engine.session.current_node_id, "mellgrove_infiltration")
+        self.assertIn("【KP】队伍移动到：林间小屋二层。", message)
+
+    def test_blind_player_short_second_floor_phrase_moves_upstairs(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine()
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+        engine.session.current_location_id = "mellgrove_ground_floor"
+        engine.session.current_node_id = "mellgrove_infiltration"
+        engine.session.players["p1"].status.location_id = "mellgrove_ground_floor"
+        engine.session.flags.add("mellgrove_entered")
+
+        message = engine.process_action(
+            "p1",
+            "沿楼梯谨慎上到二层，手电筒低角度照明，观察二层走廊与工作间入口的状况",
+        )
+
+        self.assertEqual(engine.session.current_location_id, "mellgrove_upper_floor")
         self.assertIn("【KP】队伍移动到：林间小屋二层。", message)
 
     def test_r29_window_entry_phrase_reaches_cottage_interior(self) -> None:

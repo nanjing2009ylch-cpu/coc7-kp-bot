@@ -65,6 +65,7 @@ class KPPromptBuilder:
             "16) NPC 对话可以使用符合身份和情绪的自然口语，并允许不改变事实的措辞发挥；不得逐字照抄 Allowed conversation facts，也不得为了生动新增经历、证词、线索或承诺。\n"
             "17) 玩家没有发起交谈时，不得让 NPC 主动提供证词、债务、日期、行踪或其他调查事实；可以描写其出现、神态和不含事实的招呼。\n"
             "18) 不得把‘几天’‘多日’‘一段时间’擅自改成精确天数、日期、距离或金额；精确数量只能来自 Authoritative result、已知线索或 Allowed conversation facts。\n"
+            "19) NPC state 中的 backend identity 是 GM 内部身份。若 player-facing label 与其不同，必须只使用 player-facing label；只有玩家明确询问姓名或先前公开线索已给出姓名时，才可首次公开 backend identity。\n"
             "模组边界：\n"
             f"{world_boundaries}\n"
             "模组规则：\n"
@@ -83,8 +84,11 @@ class KPPromptBuilder:
                 continue
             relation = npc.relation_to_players.get(ctx.player_id, 0)
             allowed_facts = "；".join(npc.conversation_facts) or "无；对具体事实问题应明确表示不知道"
+            public_label = npc.public_label or npc.name
+            identity_state = "unrevealed" if public_label != npc.name else "player-facing"
             npc_state.append(
-                f"{npc.name} status={npc.status} relation={relation} "
+                f"{npc.name} status={npc.status} relation={relation}; "
+                f"backend identity={npc.name}; player-facing label={public_label}; identity={identity_state}; "
                 f"Allowed conversation facts={allowed_facts}"
             )
 
@@ -94,7 +98,7 @@ class KPPromptBuilder:
         for clue_id in sorted(ctx.session.discovered_clues):
             clue = ctx.module.clues.get(clue_id)
             if clue is not None:
-                known_clues.append(f"{clue.title}: {clue.description}")
+                known_clues.append(f"{clue.title}: {clue.public_description}")
         known_facts = "\n- ".join(known_clues) or "暂无已登记线索；不要替玩家补出具体调查结论。"
         continuity = "\n- ".join(ctx.session.continuity_facts.values()) or "暂无额外连续性事实。"
         player = ctx.session.players.get(ctx.player_id)
@@ -143,6 +147,14 @@ class RuleBasedNarrator(BaseKPNarrator):
         compact_name = re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]", "", name.lower())
         if compact_name and compact_name in compact_action:
             return True
+        # Chinese players commonly address a named NPC by a surname or final
+        # name segment when the segment is specific enough.
+        for size in (4, 3):
+            if len(compact_name) > size and (
+                compact_name[-size:] in compact_action
+                or compact_name[:size] in compact_action
+            ):
+                return True
         for part in re.split(r"(?:与|和|、|及)", name):
             compact_part = re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]", "", part.lower())
             if len(compact_part) >= 2 and compact_part in compact_action:
@@ -244,7 +256,7 @@ class RuleBasedNarrator(BaseKPNarrator):
             else:
                 arrival_body += location.arrival_description
         if nearby_npcs:
-            arrival_body += f"你还注意到{nearby_npcs[0].name}就在附近，可以直接与其交谈。"
+            arrival_body += f"你还注意到{nearby_npcs[0].public_label or nearby_npcs[0].name}就在附近，可以直接与其交谈。"
         conversation_intent = any(
             token in action
             for token in (
@@ -268,7 +280,12 @@ class RuleBasedNarrator(BaseKPNarrator):
             action,
         )
         access_target = target_match.group(1).strip() if target_match else location_name
-        if new_clue_registered:
+        if new_clue_registered and check_success is False:
+            body = (
+                "你找到了一些与行动目标有关的迹象，但这次检定没有确认它们的完整含义；"
+                "记录下来的内容仍需要后续核实。"
+            )
+        elif new_clue_registered:
             body = "你完成了这次核查，并把刚刚确认的内容作为明确线索记录下来；除此之外，现场没有出现未经证实的新结论。"
         elif conversation_intent:
             role_words = (
@@ -304,6 +321,7 @@ class RuleBasedNarrator(BaseKPNarrator):
             targets = role_targets or named_targets or ([] if addressed_roles else nearby_npcs)
             if targets:
                 npc = targets[0]
+                npc_label = npc.public_label or npc.name
                 if npc.conversation_facts:
                     selected_facts = self._select_conversation_facts(
                         action,
@@ -312,17 +330,17 @@ class RuleBasedNarrator(BaseKPNarrator):
                     )
                     fact_text = "；".join(fact.rstrip("。！？；; ") for fact in selected_facts)
                     body = (
-                        f"{npc.name}直接回应了你的问题：{fact_text}。"
+                        f"{npc_label}直接回应了你的问题：{fact_text}。"
                         "对方明确表示，你问到但这些信息没有涵盖的具体细节，自己并不知情。"
                     )
                 elif known_clues:
                     clue = known_clues[0]
                     body = (
-                        f"{npc.name}直接回应了你的问题，并再次确认目前能够交给你的信息：{clue.description}"
+                        f"{npc_label}直接回应了你的问题，并再次确认目前能够交给你的信息：{clue.public_description}"
                         "对方明确表示没有更多可确认的细节；这项已知信息已经提供了可以继续核查的对象。"
                     )
                 else:
-                    body = f"{npc.name}听完问题后明确表示暂时没有更多可确认的信息，神情仍与其当前处境一致。"
+                    body = f"{npc_label}听完问题后明确表示暂时没有更多可确认的信息，神情仍与其当前处境一致。"
             elif addressed_roles:
                 body = f"被你问到的{addressed_roles[0]}直接表示，只能确认眼前已经公开的信息，其他细节并不知情。"
             else:
@@ -377,7 +395,11 @@ class RuleBasedNarrator(BaseKPNarrator):
         elif any(token in action for token in ("敲门", "门锁", "门框", "推门", "破门", "开门")) and not any(
             token in location_name + location_description for token in ("门", "入口", "公寓", "小屋", "住宅", "建筑")
         ):
-            present = f"{nearby_npcs[0].name}就在你面前" if nearby_npcs else "你身边没有隔门交谈的人"
+            present = (
+                f"{nearby_npcs[0].public_label or nearby_npcs[0].name}就在你面前"
+                if nearby_npcs
+                else "你身边没有隔门交谈的人"
+            )
             body = f"你重新确认了自己所处的场景：{location_description}{present}，并没有隔着你所描述的那扇门。"
         elif any(token in action for token in ("敲门", "门锁", "门框", "推门", "破门", "开门")):
             if check_success is True:
@@ -447,7 +469,9 @@ class OpenAICompatNarrator(BaseKPNarrator):
                 {"role": "user", "content": self._builder.build_user_prompt(ctx, factual_draft=factual_draft)},
             ],
             temperature=0.7,
-            max_tokens=700,
+            # Reasoning-compatible gateways may spend a substantial part of
+            # the completion budget before emitting the player-facing prose.
+            max_tokens=1200,
         )
         if content:
             return content
@@ -466,7 +490,9 @@ class OpenAICompatNarrator(BaseKPNarrator):
                 {"role": "user", "content": self._builder.build_director_prompt(ctx, candidates)},
             ],
             temperature=0.1,
-            max_tokens=80,
+            # The director response is short, but reasoning models still need
+            # room to reach the JSON answer.
+            max_tokens=400,
         )
         if not content:
             return None
@@ -486,11 +512,12 @@ class OpenAICompatNarrator(BaseKPNarrator):
         self.last_latency_ms = 0
         self.last_attempts = 0
         started = time.perf_counter()
+        request_budget = max(128, int(max_tokens))
         payload = {
             "model": self.model,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": max_tokens,
+            "max_tokens": request_budget,
         }
         for attempt in range(3):
             self.last_attempts = attempt + 1
@@ -506,7 +533,16 @@ class OpenAICompatNarrator(BaseKPNarrator):
             try:
                 with request.urlopen(req, timeout=self.timeout_seconds) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
-                content = data["choices"][0]["message"]["content"]
+                choice = data["choices"][0]
+                message = choice.get("message") or {}
+                content = message.get("content") if isinstance(message, dict) else None
+                if isinstance(content, list):
+                    content = "".join(
+                        str(item.get("text", "")) if isinstance(item, dict) else str(item)
+                        for item in content
+                    )
+                if not content and isinstance(choice, dict):
+                    content = choice.get("text")
                 if isinstance(content, str) and content.strip():
                     self.last_request_ok = True
                     self.last_error = ""
@@ -514,6 +550,14 @@ class OpenAICompatNarrator(BaseKPNarrator):
                     return content.strip()
                 self.last_request_ok = False
                 self.last_error = "API response did not contain message content"
+                # Do not expose reasoning_content as narration.  A reasoning
+                # gateway commonly returns it with finish_reason=length; give
+                # the model a larger budget and ask again for a real content
+                # field instead of leaking its hidden chain of thought.
+                if attempt < 2:
+                    request_budget = min(2400, max(request_budget + 400, request_budget * 2))
+                    payload["max_tokens"] = request_budget
+                    continue
             except Exception as exc:
                 self.last_request_ok = False
                 self.last_error = f"{type(exc).__name__}: {exc}"

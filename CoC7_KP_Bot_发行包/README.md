@@ -15,10 +15,11 @@
 ## 本地开团
 
 1. 安装 Python 3.11 或更高版本，并在安装程序中勾选 `Add Python to PATH`。
-2. 双击 `INSTALL.cmd`，等待依赖安装完成。
-3. 双击 `START_WEBUI.cmd`。
-4. 浏览器打开 `http://127.0.0.1:8765`。
-5. 在开团控制台依次导入模组、角色卡，然后提交行动。
+2. 双击 `一键启动跑团机器人.cmd`；首次运行会直接使用本机 Python，浏览器自动打开控制台。
+3. 网页按 1-4 步保存 AI 配置、加载模组、创建或导入角色、发送自然语言行动。
+4. 技能检定使用下拉框选择，不需要输入任何命令或特殊格式。
+
+完整图形界面流程见 `零命令使用指南.md`。`INSTALL.cmd` 和 `START_WEBUI.cmd` 仍作为兼容入口保留。
 
 首次打开时，可使用 `coc7_kp_bot\samples` 中的 `haunted_manor_module.json` 与 `investigator_linzhou.json` 验证完整流程。
 

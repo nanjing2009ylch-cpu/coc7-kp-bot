@@ -10,18 +10,11 @@
 - AI KP 叙事守卫与模组世界观约束
 - Web 配置、调试和状态监控页面
 - QQ 群桥接插件及 Windows 发行包
-- 212 项自动化测试和烟雾测试
+- 源码 `245` 项、发行包 `244` 项自动化测试和烟雾测试
 
 ## 快速开始
 
-```powershell
-cd coc7_kp_bot
-python -m pip install -r requirements.txt
-cd ..
-python -m coc7_kp_bot.webui_server
-```
-
-浏览器打开 `http://127.0.0.1:8765`。Windows 用户也可进入 `CoC7_KP_Bot_发行包`，依次运行 `INSTALL.cmd` 和 `START_WEBUI.cmd`。
+Windows 用户直接双击根目录的 `一键启动跑团机器人.cmd`，浏览器会自动打开 `http://127.0.0.1:8765`。网页按 1-4 步完成 AI 配置、模组加载、角色绑定和自然语言行动，不需要输入机器人命令。详细步骤见 `零命令使用指南.md`。
 
 ## 测试
 

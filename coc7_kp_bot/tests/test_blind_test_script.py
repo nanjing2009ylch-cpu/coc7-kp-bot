@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 import tempfile
 from pathlib import Path
@@ -54,6 +55,30 @@ class BlindTestScriptTests(unittest.TestCase):
         self.assertEqual(restored_turns, turns)
         self.assertEqual(restored.session.current_location_id, "barnes_apartment")
         self.assertIn("p1", restored.session.players)
+
+    def test_checkpoint_records_terminal_status_and_error(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engine = CoC7GameEngine(narrator=RuleBasedNarrator())
+        engine.load_module_from_file(str(root / "samples" / "mad_art_1922_module.json"))
+        engine.add_player(load_character_card(root / "samples" / "investigator_linzhou.json", player_id="p1"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            _write_checkpoint(
+                out_dir,
+                "failed_case",
+                "公开开场",
+                [],
+                engine,
+                status="failed",
+                error="ValueError: simulated provider failure",
+            )
+            payload = json.loads(
+                (out_dir / "failed_case.partial.json").read_text(encoding="utf-8")
+            )
+
+        self.assertEqual(payload["status"], "failed")
+        self.assertEqual(payload["error"], "ValueError: simulated provider failure")
 
     def test_resume_resets_stale_guidance_after_entering_unfinished_lead(self) -> None:
         root = Path(__file__).resolve().parents[1]
@@ -116,6 +141,81 @@ class BlindTestScriptTests(unittest.TestCase):
 
         self.assertEqual(parsed["action"], "前往公开地址调查")
         self.assertEqual(parsed["reason"], "开场线索给出了这个地址")
+
+    def test_player_request_is_whitelist_blind_to_module_and_telemetry(self) -> None:
+        agent = BlindPlayerAgent("https://example.test/v1", "test", "")
+        captured = []
+
+        def capture(messages):
+            captured.append(messages)
+            return "ACTION: 我观察眼前的房间和可见出口\nREASON: 只依据 KP 已公开的场景描述"
+
+        agent._request = capture
+        choice = agent.choose_action(
+            {
+                "name": "林舟",
+                "occupation": "记者",
+                "skills": {"侦查": 65},
+                "inventory": ["笔记本"],
+                "notes": "公开角色背景",
+                "status": {"hp": 1, "secret": "HIDDEN_STATUS"},
+                "module_json": "HIDDEN_MODULE_JSON",
+            },
+            [
+                {"role": "kp", "content": "【当前场景】公开的房间"},
+                {"role": "player", "content": "我环顾四周", "telemetry": "HIDDEN_PLAYER_METADATA"},
+                {
+                    "role": "telemetry",
+                    "content": "HIDDEN_NODE_ID hidden_npc_identity secret_flag",
+                    "state": {"secret": "HIDDEN_STATE"},
+                },
+                {"role": "system", "content": "HIDDEN_SYSTEM_INSTRUCTION"},
+            ],
+        )
+
+        self.assertEqual(choice["action"], "我观察眼前的房间和可见出口")
+        self.assertEqual(len(captured), 1)
+        request_text = json.dumps(captured[0], ensure_ascii=False)
+        self.assertIn("公开的房间", request_text)
+        self.assertNotIn("HIDDEN_STATUS", request_text)
+        self.assertNotIn("HIDDEN_MODULE_JSON", request_text)
+        self.assertNotIn("HIDDEN_PLAYER_METADATA", request_text)
+        self.assertNotIn("HIDDEN_NODE_ID", request_text)
+        self.assertNotIn("hidden_npc_identity", request_text)
+        self.assertNotIn("secret_flag", request_text)
+        self.assertNotIn("HIDDEN_SYSTEM_INSTRUCTION", request_text)
+        user_payload = json.loads(captured[0][1]["content"])
+        self.assertEqual(
+            set(user_payload["character"]),
+            {"name", "occupation", "skills", "inventory", "notes"},
+        )
+        self.assertEqual(
+            user_payload["player_visible_transcript"],
+            [
+                {"role": "kp", "content": "【当前场景】公开的房间"},
+                {"role": "player", "content": "我环顾四周"},
+            ],
+        )
+        self.assertEqual(agent.last_input_audit["excluded_transcript_messages"], 2)
+        self.assertEqual(
+            set(agent.last_input_audit["excluded_transcript_roles"]),
+            {"telemetry", "system"},
+        )
+
+    def test_player_context_keeps_only_public_card_fields(self) -> None:
+        profile, transcript, audit = BlindPlayerAgent.build_player_visible_context(
+            {
+                "name": "公开角色",
+                "skills": {"侦查": 50},
+                "story_nodes": ["hidden_node"],
+                "flags": ["secret_flag"],
+            },
+            [{"role": "kp", "content": "公开"}, {"role": "gm", "content": "隐藏"}],
+        )
+
+        self.assertEqual(profile, {"name": "公开角色", "skills": {"侦查": 50}})
+        self.assertEqual(transcript, [{"role": "kp", "content": "公开"}])
+        self.assertEqual(audit["excluded_transcript_roles"], ["gm"])
 
     def test_choose_action_normalizes_valid_skill_shorthand(self) -> None:
         agent = BlindPlayerAgent("https://example.test/v1", "test", "")
@@ -204,6 +304,59 @@ class BlindTestScriptTests(unittest.TestCase):
         self.assertGreaterEqual(agent.last_latency_ms, 0)
         self.assertEqual(urlopen.call_count, 2)
         sleep.assert_called_once_with(2.0)
+
+    def test_reasoning_only_compatible_response_can_drive_test_player(self) -> None:
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, traceback):
+                return False
+
+            def read(self):
+                return (
+                    b'{"choices":[{"message":{"content":"",'
+                    b'"reasoning_content":"ACTION: inspect the desk\\nREASON: visible papers"}}]}'
+                )
+
+        agent = BlindPlayerAgent("https://example.test/v1", "test-model", "test-key")
+        with patch(
+            "coc7_kp_bot.scripts_iterative_blind_test.request.urlopen",
+            return_value=FakeResponse(),
+        ):
+            content = agent._request([{"role": "user", "content": "test"}])
+
+        self.assertIn("ACTION: inspect the desk", content)
+        self.assertEqual(agent.last_error, "")
+        self.assertEqual(agent.last_attempts, 1)
+
+    def test_truncated_action_is_detected_before_it_reaches_the_engine(self) -> None:
+        self.assertTrue(BlindPlayerAgent._action_looks_truncated("向巴恩斯询问地址上"))
+        self.assertFalse(BlindPlayerAgent._action_looks_truncated("我向邻居询问巴恩斯最近的去向"))
+
+    def test_fallback_player_action_uses_visible_neighbour_without_module_access(self) -> None:
+        action = BlindPlayerAgent._fallback_public_action(
+            transcript=[{"role": "kp", "content": "走廊尽头有一位灰发女人从半开的门后看着你。"}],
+            location_ledger=["巴恩斯公寓"],
+            latest_destinations=[],
+            current_visible_location="巴恩斯公寓",
+            pending_visible_destination="",
+        )
+        self.assertIn("邻居", action)
+        self.assertIn("询问", action)
+
+    def test_fallback_player_action_switches_to_visible_destination_after_repeat(self) -> None:
+        action = BlindPlayerAgent._fallback_public_action(
+            transcript=[
+                {"role": "player", "content": "我向现场那位邻居礼貌打招呼，询问她是否知道委托目标最近的去向"},
+                {"role": "kp", "content": "狄更斯夫人说巴恩斯去了诺福克，至今没有回来。"},
+            ],
+            location_ledger=["巴恩斯公寓"],
+            latest_destinations=[],
+            current_visible_location="巴恩斯公寓",
+            pending_visible_destination="",
+        )
+        self.assertIn("诺福克", action)
 
     def test_visible_clue_ledger_survives_recent_transcript_window(self) -> None:
         transcript = [
