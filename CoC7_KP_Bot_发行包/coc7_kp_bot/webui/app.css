@@ -244,6 +244,83 @@ h3 {
   border-color: #5b7393;
 }
 
+.setup-progress {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent-2);
+  background: rgba(72, 160, 140, 0.1);
+  color: #c7ded4;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.setup-block {
+  border-color: #465b70;
+}
+
+.step-index {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  border: 1px solid #b38447;
+  border-radius: 50%;
+  color: #f0dfbf;
+  background: #342817;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.72rem;
+}
+
+.compact-toggle {
+  margin: 0 0 10px;
+  padding: 0 0 9px;
+}
+
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 8px;
+  text-transform: none;
+}
+
+.check-line input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.inline-details,
+.advanced-tools {
+  margin-top: 10px;
+  border-top: 1px dashed #3d5065;
+}
+
+.inline-details summary,
+.advanced-tools > summary {
+  padding: 10px 0 4px;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.inline-details[open] summary,
+.advanced-tools[open] > summary {
+  color: #f0dfbf;
+}
+
+.advanced-tools {
+  margin-top: 14px;
+  padding-top: 2px;
+}
+
+.advanced-tools > summary {
+  margin-bottom: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
 label {
   display: block;
   margin-bottom: 5px;

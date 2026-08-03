@@ -20,13 +20,64 @@
 
   <main class="layout">
     <section class="panel control-panel">
-      <h2>控制台</h2>
+      <h2>开始跑团</h2>
+
+      <div id="setup-progress" class="setup-progress" aria-live="polite">正在检查开团状态...</div>
+
+      <div class="block setup-block">
+        <h3><span class="step-index">1</span> AI KP</h3>
+        <label class="toggle-row compact-toggle" for="main-ai-enabled"><span>启用 AI 主持</span><span class="switch"><input id="main-ai-enabled" type="checkbox"><span></span></span></label>
+        <label for="main-ai-endpoint">接口地址</label>
+        <input id="main-ai-endpoint" type="url" placeholder="https://.../v1/chat/completions" autocomplete="off">
+        <label for="main-ai-model">模型</label>
+        <input id="main-ai-model" type="text" placeholder="模型名称" autocomplete="off">
+        <label for="main-ai-key">API Key</label>
+        <input id="main-ai-key" type="password" placeholder="已配置时可以留空" autocomplete="new-password">
+        <label class="check-line" for="remember-ai"><input id="remember-ai" type="checkbox" checked> 记住到本机</label>
+        <button id="main-save-ai-btn" class="btn primary full">保存 AI 配置</button>
+      </div>
+
+      <div class="block setup-block">
+        <h3><span class="step-index">2</span> 选择模组</h3>
+        <button id="builtin-module-btn" class="btn primary full">加载《疯狂的艺术》</button>
+        <details class="inline-details">
+          <summary>导入其他模组</summary>
+          <input id="module-file" type="file" accept=".json">
+          <button id="module-import-btn" class="btn ghost full">上传 JSON 模组</button>
+        </details>
+      </div>
+
+      <div class="block setup-block">
+        <h3><span class="step-index">3</span> 绑定角色</h3>
+        <label for="player-id">玩家编号或 QQ 号</label>
+        <input id="player-id" type="text" placeholder="例如 3568173684">
+        <label for="investigator-name">角色姓名</label>
+        <input id="investigator-name" type="text" placeholder="例如 林舟">
+        <button id="create-player-btn" class="btn primary full">创建并绑定角色</button>
+        <details class="inline-details">
+          <summary>导入已有角色卡</summary>
+          <input id="card-file" type="file" accept=".json">
+          <button id="card-import-btn" class="btn ghost full">上传并绑定角色卡</button>
+        </details>
+      </div>
+
+      <div class="block setup-block action-block">
+        <h3><span class="step-index">4</span> 开始行动</h3>
+        <label for="action-player-id">当前角色</label>
+        <select id="action-player-id"><option value="">请先绑定角色</option></select>
+        <label for="action-skill">技能检定</label>
+        <select id="action-skill"><option value="">不进行检定</option></select>
+        <label for="action-text">角色要做什么</label>
+        <textarea id="action-text" rows="4" placeholder="例如：我走到窗边，观察街上的动静"></textarea>
+        <button id="action-send-btn" class="btn danger full">发送行动</button>
+      </div>
+
+      <details class="advanced-tools">
+        <summary>高级管理</summary>
 
       <div class="block">
-        <h3>模组导入</h3>
-        <input id="module-file" type="file" accept=".json">
+        <h3>模组检查</h3>
         <div class="row">
-          <button id="module-import-btn" class="btn primary">上传并加载模组</button>
           <button id="module-lint-sample-btn" class="btn ghost">检测示例模组</button>
         </div>
       </div>
@@ -43,29 +94,9 @@
       </div>
 
       <div class="block">
-        <h3>角色卡绑定</h3>
-        <label for="player-id">玩家ID（建议用群员唯一ID）</label>
-        <input id="player-id" type="text" placeholder="例如 3568173684">
-        <input id="card-file" type="file" accept=".json">
-        <div class="row">
-          <button id="card-import-btn" class="btn primary">上传并绑定角色</button>
-          <button id="create-player-btn" class="btn ghost">快速建卡</button>
-        </div>
-      </div>
-
-      <div class="block">
         <h3>规则库导入（可选）</h3>
         <input id="rulekb-file" type="file" accept=".json">
         <button id="rulekb-import-btn" class="btn ghost">上传规则知识库</button>
-      </div>
-
-      <div class="block">
-        <h3>行动面板</h3>
-        <label for="action-player-id">执行角色ID</label>
-        <input id="action-player-id" type="text" placeholder="p1 或群员ID">
-        <label for="action-text">行动文本</label>
-        <textarea id="action-text" rows="4" placeholder="例如：我侦查书架并打开地板暗门 [技能:侦查][奖励骰:1]"></textarea>
-        <button id="action-send-btn" class="btn danger">提交行动</button>
       </div>
 
       <div class="block">
@@ -118,6 +149,7 @@
         <input id="command-input" type="text" placeholder="/action p1 ...">
         <button id="command-send-btn" class="btn primary">执行命令</button>
       </div>
+      </details>
     </section>
 
     <section class="panel dashboard-panel">

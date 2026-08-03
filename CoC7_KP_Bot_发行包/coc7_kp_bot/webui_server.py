@@ -28,11 +28,50 @@ class WebUIBackend:
         self.upload_dir = self.root_dir / "data" / "uploads"
         self.upload_dir.mkdir(parents=True, exist_ok=True)
         self.monitor_log_path = self.root_dir / "data" / "runtime_monitor.jsonl"
+        self.runtime_config_path = self.root_dir / "data" / "runtime_config.json"
 
         self._lock = threading.RLock()
         self._command_log: List[Dict[str, Any]] = []
         self._max_log = 300
         self._load_default_rule_kb()
+        self._load_saved_runtime_config()
+
+    def _load_saved_runtime_config(self) -> None:
+        if not self.runtime_config_path.exists():
+            return
+        try:
+            payload = json.loads(self.runtime_config_path.read_text(encoding="utf-8-sig"))
+            if not isinstance(payload, dict):
+                return
+            if bool(payload.get("ai_enabled")):
+                endpoint = str(payload.get("ai_endpoint", "")).strip()
+                model = str(payload.get("ai_model", "")).strip()
+                api_key = str(payload.get("ai_api_key", "")).strip()
+                if endpoint and model:
+                    self.bot.engine.narrator = OpenAICompatNarrator(
+                        endpoint=endpoint,
+                        model=model,
+                        api_key=api_key or None,
+                    )
+        except Exception:
+            return
+
+    def _save_runtime_config(self) -> None:
+        narrator = self.bot.engine.narrator
+        payload: Dict[str, Any] = {"ai_enabled": isinstance(narrator, OpenAICompatNarrator)}
+        if isinstance(narrator, OpenAICompatNarrator):
+            payload.update(
+                {
+                    "ai_endpoint": narrator.endpoint,
+                    "ai_model": narrator.model,
+                    "ai_api_key": narrator.api_key,
+                }
+            )
+        self.runtime_config_path.parent.mkdir(parents=True, exist_ok=True)
+        self.runtime_config_path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
 
     def _load_default_rule_kb(self) -> None:
         path = self.root_dir / "data" / "coc7_rulebook_kb.json"
@@ -109,10 +148,64 @@ class WebUIBackend:
                 elif "hint_enabled" in payload or "fail_forward_enabled" in payload:
                     return {"ok": False, "error": "请先加载模组，再配置会话推进开关。"}
 
+                if bool(payload.get("remember_ai_config")):
+                    self._save_runtime_config()
+
                 self._append_log(kind="runtime_config", title="调试配置已更新", content=json.dumps(self.get_config_payload()["runtime"], ensure_ascii=False))
                 return {"ok": True, "runtime": self.get_config_payload()["runtime"], "state": self._safe_snapshot()}
             except Exception as exc:
                 return {"ok": False, "error": f"配置更新失败: {exc}"}
+
+    def load_builtin_module(self, module_name: str = "mad_art") -> Dict[str, Any]:
+        samples = {
+            "mad_art": self.root_dir / "samples" / "mad_art_1922_module.json",
+            "haunted_manor": self.root_dir / "samples" / "haunted_manor_module.json",
+        }
+        target = samples.get(str(module_name).strip())
+        if target is None or not target.exists():
+            return {"ok": False, "error": "内置模组不可用。", "state": self._safe_snapshot()}
+        quality = module_quality_report(target)
+        if not quality["ok"]:
+            return {
+                "ok": False,
+                "error": "内置模组未通过质量检查。",
+                "quality": quality,
+                "state": self._safe_snapshot(),
+            }
+        with self._lock:
+            response = self.bot.handle_message(f"/module load {target}")
+            ok = "已加载模组" in response
+            self._append_log(kind="quick_start", title="加载内置模组", content=response)
+            return {"ok": ok, "response": response, "quality": quality, "state": self._safe_snapshot()}
+
+    def create_player_from_form(self, player_id: str, investigator_name: str) -> Dict[str, Any]:
+        pid = str(player_id).strip()
+        name = str(investigator_name).strip()
+        if not pid or not name:
+            return {"ok": False, "error": "请填写玩家编号和角色姓名。", "state": self._safe_snapshot()}
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", pid):
+            return {"ok": False, "error": "玩家编号只能使用字母、数字、下划线或短横线。", "state": self._safe_snapshot()}
+        if self.bot.engine.session is None:
+            return {"ok": False, "error": "请先加载模组。", "state": self._safe_snapshot()}
+        return self.execute_command(f"/player create {pid} {name}")
+
+    def execute_player_action(self, player_id: str, action_text: str, skill: str = "") -> Dict[str, Any]:
+        pid = str(player_id).strip()
+        action = str(action_text).strip()
+        requested_skill = str(skill).strip()
+        session = self.bot.engine.session
+        if session is None:
+            return {"ok": False, "error": "请先加载模组。", "state": self._safe_snapshot()}
+        player = session.players.get(pid)
+        if player is None:
+            return {"ok": False, "error": "请先创建或导入角色卡。", "state": self._safe_snapshot()}
+        if not action:
+            return {"ok": False, "error": "请写下角色要做的行动。", "state": self._safe_snapshot()}
+        if requested_skill:
+            if requested_skill not in player.skills:
+                return {"ok": False, "error": "所选技能不在该角色卡中。", "state": self._safe_snapshot()}
+            action = f"{action} [技能:{requested_skill}]"
+        return self.execute_command(f"/action {pid} {action}")
 
     def run_diagnostics(self) -> Dict[str, Any]:
         with self._lock:
@@ -511,6 +604,32 @@ def _build_handler(backend: WebUIBackend):
 
             if path == "/api/config":
                 self._send_json(HTTPStatus.OK, backend.update_runtime_config(payload))
+                return
+
+            if path == "/api/builtin/module":
+                module_name = str(payload.get("module_name", "mad_art"))
+                self._send_json(HTTPStatus.OK, backend.load_builtin_module(module_name))
+                return
+
+            if path == "/api/player/create":
+                self._send_json(
+                    HTTPStatus.OK,
+                    backend.create_player_from_form(
+                        player_id=str(payload.get("player_id", "")),
+                        investigator_name=str(payload.get("investigator_name", "")),
+                    ),
+                )
+                return
+
+            if path == "/api/action":
+                self._send_json(
+                    HTTPStatus.OK,
+                    backend.execute_player_action(
+                        player_id=str(payload.get("player_id", "")),
+                        action_text=str(payload.get("action_text", "")),
+                        skill=str(payload.get("skill", "")),
+                    ),
+                )
                 return
 
             if path == "/api/debug/diagnose":

@@ -514,6 +514,6 @@ OK
 ### 验证
 
 - 源码全量：`245/245 OK`。
-- 发行包全量：`244/244 OK`；源码与发行包烟雾测试均输出 `smoke test passed`。
+- 发行包全量：`245/245 OK`；源码与发行包烟雾测试均输出 `smoke test passed`。
 - 入口定向回归：2/2 通过；普通重复移动提示仍保留，获准进入不再出现失败式移动文案。
 - 产物：`coc7_kp_bot/data/exports/blind_loop_r47_clean_public_20260803_对话.md`、`..._评估.md`、`...partial.json`。该记录是阶段盲测，不是完整终局。

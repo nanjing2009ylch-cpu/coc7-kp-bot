@@ -115,7 +115,7 @@ class CoC7GameEngine:
 
         location = self.module.locations[self.session.current_location_id]
         nearby_npcs = [
-            npc.name
+            npc.public_label or npc.name
             for npc in self.session.npcs.values()
             if npc.location_id == location.location_id
             and npc.is_present(self.session.day_count, self.session.flags)
@@ -129,7 +129,7 @@ class CoC7GameEngine:
         for clue_id in self.module.initial_clue_ids:
             clue = self.module.clues.get(clue_id)
             if clue is not None:
-                lines.append(f"- {clue.title}: {clue.description}")
+                lines.append(f"- {clue.title}: {clue.public_description}")
         if len(lines) == 4:
             lines.append("- 当前模组没有预设的开场线索。")
         return "\n".join(lines)
@@ -350,6 +350,8 @@ class CoC7GameEngine:
             if not restored_npc.conversation_facts and module_npc is not None:
                 restored_npc.conversation_facts = list(module_npc.conversation_facts)
             if module_npc is not None:
+                if "public_label" not in n:
+                    restored_npc.public_label = module_npc.public_label
                 if "available_from_day" not in n:
                     restored_npc.available_from_day = module_npc.available_from_day
                 if "available_until_day" not in n:
@@ -566,6 +568,11 @@ class CoC7GameEngine:
                 )
             )
         )
+        if same_location_entry_authorized and move_message:
+            # An entry action targets the current physical location but changes
+            # access state. Do not present that successful entry as a failed
+            # travel attempt before the module's entry result is narrated.
+            move_message = ""
 
         # A failed explicit entry attempt must not leave the party inside the
         # target scene. Physical travel remains deterministic, but intrusion
@@ -583,6 +590,12 @@ class CoC7GameEngine:
             current_name = self.module.locations[before_location_id].name
             move_message = f"【KP】你在{current_name}附近尝试进入目标地点，但没能打开入口，只能留在原地。"
 
+        escorted_npcs = self._sync_escorting_npcs(
+            action_text=effective_action,
+            from_location_id=before_location_id,
+            to_location_id=self.session.current_location_id,
+            movement_succeeded=movement_succeeded,
+        )
         module_action_messages = self._apply_module_action_rules(effective_action, check_success)
 
         san_loss, san_summary = self._apply_san_flow(player_id=player_id, player=player, action_text=effective_action)
@@ -801,7 +814,7 @@ class CoC7GameEngine:
         if combat_message:
             prefix_blocks.append(combat_message)
         if discovered_clues:
-            prefix_blocks.append(self._format_clue_message(discovered_clues))
+            prefix_blocks.append(self._format_clue_message(discovered_clues, check_success=check_success))
         if clue_san_loss > 0:
             prefix_blocks.append(f"【理智冲击】眼前景象令你损失 {clue_san_loss} 点 SAN。")
         if hint_text:
@@ -821,6 +834,9 @@ class CoC7GameEngine:
             narration=narration,
             action_text=effective_action,
             explicit_move_attempted=explicit_move_attempted,
+            explicit_move_target=explicit_move_target,
+            resolved_move_target=resolved_move_target,
+            movement_outcome=move_message,
             movement_succeeded=movement_succeeded,
             entry_authorized=entry_authorized,
             check_success=check_success,
@@ -831,7 +847,11 @@ class CoC7GameEngine:
         guard_resolution = "none"
         remaining_guard_reasons = list(narrative_guard_reasons)
         if narrative_guard_reasons:
-            cleaned = self._clean_guarded_narration(narration, narrative_guard_reasons, effective_action)
+            cleaned = self._clean_guarded_narration(
+                narration,
+                narrative_guard_reasons,
+                effective_action,
+            )
             if cleaned != narration:
                 if not cleaned.strip():
                     # An empty cleanup is not a valid player response. Preserve
@@ -842,6 +862,9 @@ class CoC7GameEngine:
                         narration=cleaned,
                         action_text=effective_action,
                         explicit_move_attempted=explicit_move_attempted,
+                        explicit_move_target=explicit_move_target,
+                        resolved_move_target=resolved_move_target,
+                        movement_outcome=move_message,
                         movement_succeeded=movement_succeeded,
                         entry_authorized=entry_authorized,
                         check_success=check_success,
@@ -849,7 +872,10 @@ class CoC7GameEngine:
                         newly_discovered_clues=discovered_clues,
                         player_id=player_id,
                     )
-                    if not remaining_guard_reasons:
+                    if (
+                        not remaining_guard_reasons
+                        and "premature_final_destination_claim" not in narrative_guard_reasons
+                    ):
                         narration = cleaned
                         guard_resolution = "paragraph_cleanup"
             if remaining_guard_reasons:
@@ -861,7 +887,10 @@ class CoC7GameEngine:
         # Prefixes such as movement and clue messages are player-facing too;
         # sanitize the complete assembled response so no diagnostic phrase can
         # bypass the player-channel boundary.
-        narration = self._finalize_player_narration(self._sanitize_player_narration(narration))
+        narration = self._finalize_player_narration(
+            self._sanitize_player_narration(narration),
+            action_text=effective_action,
+        )
 
         # The console consumes this, while QQ and the WebUI action transcript do not.
         self.last_action_telemetry = {
@@ -877,6 +906,7 @@ class CoC7GameEngine:
                 "resolved_target": resolved_move_target or "",
                 "same_location_entry": same_location_entry,
                 "access_granted": self._location_access_granted(self.session.current_location_id),
+                "escorted_npcs": escorted_npcs,
             },
             "transition": {
                 "keyword_transition": transition_applied,
@@ -1033,6 +1063,62 @@ class CoC7GameEngine:
         for p in self.session.players.values():
             p.status.location_id = target_id
         return f"【KP】队伍移动到：{self.module.locations[target_id].name}。"
+
+    def _sync_escorting_npcs(
+        self,
+        action_text: str,
+        from_location_id: str,
+        to_location_id: str,
+        movement_succeeded: bool,
+    ) -> List[str]:
+        """Keep an explicitly accompanying NPC in the same physical scene."""
+        assert self.session is not None
+
+        if not movement_succeeded or from_location_id == to_location_id:
+            return []
+        if not any(term in action_text for term in ("带路", "带人", "陪同", "同行", "一起", "随我", "跟我")):
+            return []
+
+        nearby = [
+            npc
+            for npc in self.session.npcs.values()
+            if npc.location_id == from_location_id
+            and npc.is_present(self.session.day_count, self.session.flags)
+        ]
+        if not nearby:
+            return []
+
+        named = [
+            npc
+            for npc in nearby
+            if self._fact_entity_mentioned(npc.name, action_text)
+            or (npc.public_label and self._fact_entity_mentioned(npc.public_label, action_text))
+        ]
+        role_terms = (
+            "警长", "警察", "警员", "房东", "秘书", "经纪人", "医生", "护士",
+            "司机", "搬运工", "镇民", "村民", "店主", "老板", "馆员",
+        )
+        mentioned_roles = [role for role in role_terms if role in action_text]
+        role_targets = [
+            npc
+            for npc in nearby
+            if any(
+                role in (npc.name + npc.public_label + npc.status + npc.motivation + "".join(npc.conversation_facts))
+                for role in mentioned_roles
+            )
+        ]
+        targets: List[NPCProfile] = []
+        seen_ids = set()
+        for npc in named or role_targets:
+            if npc.npc_id not in seen_ids:
+                seen_ids.add(npc.npc_id)
+                targets.append(npc)
+        if len(targets) != 1:
+            return []
+
+        target = targets[0]
+        target.location_id = to_location_id
+        return [target.npc_id]
 
     def _shortest_location_route(self, start_id: str, target_id: str) -> List[str]:
         assert self.module is not None
@@ -1204,11 +1290,48 @@ class CoC7GameEngine:
                         between = action_text[verb.end():destination.start()]
                         if len(between) > 32 or re.search(r"[。！？；;，,\n]", between):
                             continue
+                        purpose_boundary = re.search(
+                            r"(?:以便|为了|用来|借此|从而|追踪|调查|查找|寻找|询问|核实|搜查|搜索|"
+                            r"检查|查看|了解|访问)(?!过的|的)",
+                            between,
+                        )
+                        if purpose_boundary and purpose_boundary.start() >= 2:
+                            continue
                         # Earlier locations may be route anchors in a composite
                         # phrase; the final named location is the destination.
                         candidates.append((verb.start(), destination.end(), len(name), name))
 
         if not candidates:
+            # Resolve common wording variants inside the destination clause
+            # before falling back to a location mentioned before the move verb.
+            # This keeps "leave A, go to B's address" from treating A as B.
+            normalized_candidates: List[Tuple[int, int, int, str]] = []
+            for verb in verb_matches:
+                clause_start = max(
+                    action_text.rfind(mark, 0, verb.start())
+                    for mark in ("。", "！", "？", "；", ";", "，", ",", "\n")
+                )
+                prefix = action_text[clause_start + 1:verb.start()].strip()
+                if self._is_delegated_action_prefix(prefix) or self._is_referential_travel_prefix(prefix):
+                    continue
+                suffix = re.split(r"[。！？；;，,\n]", action_text[verb.end():], maxsplit=1)[0][:64]
+                compact_suffix = self._compact_location_reference(suffix)
+                for location_id, names in self._location_aliases().items():
+                    location = self.module.locations.get(location_id) if self.module is not None else None
+                    all_names = [location_id, location.name if location else "", *names]
+                    for name in {item for item in all_names if item}:
+                        compact_name = self._compact_location_reference(name)
+                        if len(compact_name) < 2:
+                            continue
+                        index = compact_suffix.rfind(compact_name)
+                        if index >= 0:
+                            normalized_candidates.append(
+                                (verb.start(), index + len(compact_name), len(compact_name), name)
+                            )
+            if normalized_candidates:
+                normalized_candidates.sort(reverse=True)
+                return normalized_candidates[0][3]
+
             # Allow harmless descriptive words inside a known destination,
             # e.g. "目标人物在剪报中提到的伦敦住所". Every meaningful alias
             # segment must still appear in order after the player's move verb.
@@ -1296,6 +1419,11 @@ class CoC7GameEngine:
         candidates.sort(reverse=True)
         return candidates[0][3]
 
+    @staticmethod
+    def _compact_location_reference(value: str) -> str:
+        normalized = value.lower().replace("住址", "住所").replace("住宅", "住所")
+        return re.sub(r"[\s·・.。的在之里外内]+", "", normalized)
+
     def _resolve_location_id(self, location_name_or_id: str) -> Optional[str]:
         assert self.module is not None
         raw = location_name_or_id.strip()
@@ -1303,7 +1431,7 @@ class CoC7GameEngine:
             return raw
 
         def compact(value: str) -> str:
-            return re.sub(r"[\s·・.。的在之里外内]+", "", value).lower()
+            return self._compact_location_reference(value)
 
         compact_raw = compact(raw)
         aliases = self._location_aliases()
@@ -1587,8 +1715,8 @@ class CoC7GameEngine:
             if pending_skill_suggestion:
                 return (
                     "【线索提醒】当前地点仍有尚未确认的异常。"
-                    f"你已经多次沿现有方式调查无果，可以明确尝试"
-                    f"{('、'.join(pending_skill_suggestion[:2]))}从不同角度重新判断眼前事物。"
+                    "你已经多次沿现有方式调查无果；请明确说出要重新观察、询问或处理的具体对象，"
+                    "换一种做法重新判断眼前事物。"
                 )
             return (
                 "【线索提醒】反复查找没有带来新的发现。"
@@ -1597,14 +1725,14 @@ class CoC7GameEngine:
         if level == 2:
             if clue_exhausted and known_lead is not None:
                 return (
-                    f"【线索提醒】你已经取得「{known_lead.title}」：{known_lead.description} "
+                    f"【线索提醒】你已经取得「{known_lead.title}」：{known_lead.public_description} "
                     "优先跟进其中尚未拜访的明确地址或人物，而不是重复搜索已经查过的区域。"
                 )
             exhausted_text = "这里似乎暂时没有更多回应。" if clue_exhausted else "换一种接触方式也许会有回应。"
             return (
                 "【线索提醒】"
                 f"{exhausted_text} 可以更换调查对象，"
-                f"或明确使用{('、'.join(skill_suggestion[:2]))}检视尚未处理的细节。"
+                "或明确说明要检视的另一项细节和做法。"
             )
         if level == 3:
             if clue_exhausted:
@@ -1638,7 +1766,13 @@ class CoC7GameEngine:
                     reverse=True,
                 )
                 matched_name = next(
-                    (name for name in public_names if len(name) >= 2 and name in public_text),
+                    (
+                        name
+                        for name in public_names
+                        if len(name) >= 2
+                        and name not in {"一层", "二层", "一楼", "二楼", "楼上", "楼下"}
+                        and name in public_text
+                    ),
                     "",
                 )
                 if not matched_name:
@@ -2290,18 +2424,19 @@ class CoC7GameEngine:
         ]
         target = explicit_targets[0] if explicit_targets else available_targets[0]
         player = self.session.players[player_id]
+        target_label = target.public_label or target.name
 
         if check_success is True:
             damage = max(1, (self.dice.d10() + 1) // 2)
             before = target.hit_points
             target.hit_points = max(0, target.hit_points - damage)
-            msg = f"【战斗结算】你命中{target.name}，造成{damage}点伤害（HP {before}->{target.hit_points}）。"
+            msg = f"【战斗结算】你命中{target_label}，造成{damage}点伤害（HP {before}->{target.hit_points}）。"
             if target.hit_points == 0:
                 if "失去行动能力" not in target.status:
                     target.status = f"{target.status}|失去行动能力"
                 self.session.flags.add(f"npc_down:{target.npc_id}")
-                msg += f"{target.name}失去行动能力。"
-            summary = f"战斗结算：{target.name} HP {before}->{target.hit_points}"
+                msg += f"{target_label}失去行动能力。"
+            summary = f"战斗结算：{target_label} HP {before}->{target.hit_points}"
             return msg, summary
 
         retaliation = 1 + (self.dice.d10() % 3)
@@ -2310,7 +2445,7 @@ class CoC7GameEngine:
         if player.status.hp == 0:
             self._append_condition(player.status, "濒死")
         msg = (
-            f"【战斗反制】{target.name}抓住你的破绽，造成{retaliation}点伤害"
+            f"【战斗反制】{target_label}抓住你的破绽，造成{retaliation}点伤害"
             f"（HP {before_hp}->{player.status.hp}）。"
         )
         summary = f"战斗反制：{player.investigator_name} HP {before_hp}->{player.status.hp}"
@@ -2415,7 +2550,7 @@ class CoC7GameEngine:
             )
             for node_id in sorted(self.module.story_nodes, key=len, reverse=True):
                 text = text.replace(node_id, "当前场景")
-        return text or "【KP】现场暂时没有给出明确回应，但你的行动已在这片环境里留下了影响。"
+        return text
 
     def _narrative_guard_reasons(
         self,
@@ -2427,12 +2562,44 @@ class CoC7GameEngine:
         check_success: Optional[bool],
         discovered_clues: set,
         newly_discovered_clues: List[str],
+        explicit_move_target: Optional[str] = None,
+        resolved_move_target: Optional[str] = None,
+        movement_outcome: str = "",
         player_id: str = "",
     ) -> List[str]:
         """Reject only claims that contradict authoritative state for this turn."""
         assert self.module is not None
         text = narration or ""
         reasons: List[str] = []
+
+        # A multi-hop journey may physically advance one location while the
+        # requested destination remains ahead. Check the AI draft separately
+        # from the authoritative movement prefix so it cannot narrate arrival
+        # at the final destination prematurely.
+        semantic_text = text.replace(movement_outcome, "") if movement_outcome else text
+        if (
+            movement_succeeded
+            and explicit_move_target
+            and resolved_move_target
+            and self.session.current_location_id != resolved_move_target
+        ):
+            target_location = self.module.locations.get(resolved_move_target)
+            target_terms = [explicit_move_target]
+            if target_location is not None:
+                target_terms.extend(
+                    [target_location.name, *self._location_aliases().get(resolved_move_target, [])]
+                )
+            target_mentioned = any(
+                len(term.strip()) >= 2 and self._fact_entity_mentioned(term, semantic_text)
+                for term in target_terms
+                if term
+            )
+            arrival_word = re.search(
+                r"(?:抵达|到达|来到|进入|踏入|闯入|潜入|站在|房门已经|门已经|屋内|室内)",
+                semantic_text,
+            )
+            if target_mentioned and arrival_word:
+                reasons.append("premature_final_destination_claim")
 
         reasons.extend(self._continuity_guard_reasons(text, player_id))
 
@@ -2497,6 +2664,16 @@ class CoC7GameEngine:
                         reasons.append("unsolicited_npc_testimony")
                     break
 
+        for npc in self.session.npcs.values():
+            if (
+                npc.location_id != self.session.current_location_id
+                or not npc.is_present(self.session.day_count, self.session.flags)
+                or self._npc_identity_is_public(npc, action_text)
+            ):
+                continue
+            if any(self._fact_entity_mentioned(part, text) for part in self._npc_name_parts(npc.name)):
+                reasons.append(f"unrevealed_npc_identity:{npc.npc_id}")
+
         arrival_claim = re.search(
             r"(?:已经|已|成功)?(?:抵达|到达|进入|踏入|闯入|潜入|翻入|翻进|钻入|跨入|来到|赶到)"
             r"(?:了)?[^。！？\n]{0,12}(?:目标|目的地|那里|现场|屋内|室内|房内|小屋|房间|起居室|客厅|卧室|书房|阁楼|工作间)",
@@ -2511,11 +2688,23 @@ class CoC7GameEngine:
         if arrival_claim and not entry_authorized:
             reasons.append("arrival_claim_without_movement")
 
-        if check_success is False and re.search(
-            r"(?:检定|尝试|行动|调查|搜索|破解|打开|说服|交涉|发现|找到|确认)[^。！？\n]{0,24}(?:成功|顺利|找到了|发现了|打开了|说服了|破解了)",
-            text,
-        ):
-            reasons.append("success_claim_after_failed_check")
+        if check_success is False:
+            success_pattern = re.compile(
+                r"(?:检定|尝试|行动|调查|搜索|破解|打开|说服|交涉|发现|找到|确认)"
+                r"[^。！？\n]{0,24}(?:成功|顺利|找到了|发现了|打开了|说服了|破解了)"
+            )
+            uncertainty_pattern = re.compile(r"(?:未能|没有|无法|尚未|不确定|迹象|待核实|没有确认)")
+            if any(
+                success_pattern.search(sentence) and not uncertainty_pattern.search(sentence)
+                for sentence in re.split(r"(?<=[。！？])", text)
+            ):
+                reasons.append("success_claim_after_failed_check")
+
+        if check_success is False and newly_discovered_clues:
+            if re.search(r"(?:证明|明确确认|完全确认|确定|认出|看清|查明|已经找到)", text) and not re.search(
+                r"(?:未能|无法|尚未|不确定|迹象|待核实|没有确认)", text
+            ):
+                reasons.append("overconfident_clue_after_failed_check")
 
         if check_success is False and not newly_discovered_clues:
             failed_evidence_claim = re.search(
@@ -2556,6 +2745,9 @@ class CoC7GameEngine:
         current_location = self.module.locations.get(self.session.current_location_id)
         if current_location is not None:
             public_fact_text += current_location.name + current_location.description
+            # The arrival description is part of what the player can see on
+            # entering a scene, so it must be accepted by the continuity guard.
+            public_fact_text += current_location.arrival_description
         for clue_id in discovered_clues:
             clue = self.module.clues.get(clue_id)
             if clue is not None:
@@ -2603,7 +2795,7 @@ class CoC7GameEngine:
             marker
             for marker in (
                 "电话号码", "联系电话", "邮箱地址", "电子邮箱", "信纸", "账单", "回执",
-                "运输合同", "送货单据", "登记簿",
+                "运输合同", "送货单据",
             )
             if marker in text
         )
@@ -2633,7 +2825,11 @@ class CoC7GameEngine:
                     continue
                 if not re.search(r"(?:说|表示|告诉|声称|回忆|抱怨|嘀咕|回答|补充)[：:]?", paragraph):
                     continue
-                if concrete_testimony.search(paragraph):
+                if concrete_testimony.search(paragraph) and not self._grounded_present_npc_testimony(
+                    paragraph,
+                    action_text,
+                    nearby_npcs,
+                ):
                     reasons.append("unsupported_witness_testimony")
                     break
 
@@ -2642,8 +2838,12 @@ class CoC7GameEngine:
         for paragraph in re.split(r"\n+", text):
             if not re.search(witness_roles, paragraph):
                 continue
+            quoted_parts = re.findall(r"[“\"‘]([^”\"’]{2,})[”\"’]", paragraph)
+            spoken_text = " ".join(quoted_parts)
+            if not spoken_text and re.search(r"(?:说|表示|告诉|声称|回答|补充|回忆|抱怨|嘀咕)[：:]?", paragraph):
+                spoken_text = paragraph
             unsupported_anomalies = [
-                marker for marker in anomaly_markers if marker in paragraph and marker not in public_fact_text
+                marker for marker in anomaly_markers if marker in spoken_text and marker not in public_fact_text
             ]
             if unsupported_anomalies:
                 reasons.append("unsupported_witness_anomaly")
@@ -2675,13 +2875,15 @@ class CoC7GameEngine:
                 allowed_fact_text += npc.name + "".join(npc.conversation_facts)
 
         for npc in self.session.npcs.values():
-            if npc.location_id != location_id or npc.is_present(self.session.day_count, self.session.flags):
+            if (
+                npc.location_id == location_id
+                and npc.is_present(self.session.day_count, self.session.flags)
+            ):
                 continue
-            if not self._fact_entity_mentioned(npc.name, text):
+            if not self._npc_reference_mentioned(npc.name, text):
                 continue
             presence_claim = any(
-                self._fact_entity_mentioned(npc.name, sentence)
-                and re.search(r"(?:说|回答|表示|坐|站|看着|点头|摇头|走进|递给|拿起)", sentence)
+                self._npc_presence_claim_in_sentence(npc.name, sentence)
                 for sentence in re.split(r"[。！？\n]", text)
             )
             if presence_claim:
@@ -2796,6 +2998,19 @@ class CoC7GameEngine:
 
     def _clean_guarded_narration(self, narration: str, reasons: List[str], action_text: str = "") -> str:
         paragraphs = [part.strip() for part in re.split(r"\n+", narration) if part.strip()]
+        for reason in reasons:
+            if not reason.startswith("unrevealed_npc_identity:"):
+                continue
+            npc_id = reason.split(":", 1)[1]
+            npc = self.session.npcs.get(npc_id) if self.session is not None else None
+            if npc is None:
+                continue
+            name_parts = self._npc_name_parts(npc.name)
+            paragraphs = [
+                part
+                for part in paragraphs
+                if not any(self._fact_entity_mentioned(name_part, part) for name_part in name_parts)
+            ]
         if "unsolicited_npc_testimony" in reasons:
             paragraphs = [part for part in paragraphs if not self._contains_spoken_quote(part)]
         if "unsupported_npc_exact_quantity" in reasons:
@@ -2940,6 +3155,51 @@ class CoC7GameEngine:
             return False
         return term.lower() in text.lower()
 
+    @staticmethod
+    def _compact_guard_text(value: str) -> str:
+        return re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]", "", str(value).lower())
+
+    @classmethod
+    def _grounded_present_npc_testimony(
+        cls,
+        paragraph: str,
+        action_text: str,
+        nearby_npcs: List[NPCProfile],
+    ) -> bool:
+        """Allow an addressed NPC to paraphrase its registered facts."""
+        if not cls._is_conversation_action(action_text):
+            return False
+        targets = [
+            npc
+            for npc in nearby_npcs
+            if cls._fact_entity_mentioned(npc.name, action_text)
+            or (npc.public_label and cls._fact_entity_mentioned(npc.public_label, action_text))
+        ]
+        if not targets and len(nearby_npcs) == 1:
+            targets = list(nearby_npcs)
+        if not targets:
+            return False
+
+        compact_paragraph = cls._compact_guard_text(paragraph)
+        paragraph_bigrams = {
+            compact_paragraph[index:index + 2]
+            for index in range(max(0, len(compact_paragraph) - 1))
+        }
+        for npc in targets:
+            for fact in npc.conversation_facts:
+                compact_fact = cls._compact_guard_text(fact)
+                if not compact_fact:
+                    continue
+                if compact_fact in compact_paragraph:
+                    return True
+                fact_bigrams = {
+                    compact_fact[index:index + 2]
+                    for index in range(max(0, len(compact_fact) - 1))
+                }
+                if len(paragraph_bigrams.intersection(fact_bigrams)) >= 3:
+                    return True
+        return False
+
     @classmethod
     def _fact_entity_mentioned(cls, entity_name: str, text: str) -> bool:
         canonical_name = re.sub(r"[\s·•、,，。:：()（）\[\]【】]", "", entity_name).lower()
@@ -2953,6 +3213,135 @@ class CoC7GameEngine:
             if len(canonical_name) > size and canonical_name[:size] in canonical_text:
                 return True
         return False
+
+    @classmethod
+    def _npc_presence_aliases(cls, name: str) -> List[str]:
+        """Return identity aliases while excluding titles that are not unique names."""
+        titles = (
+            "警长", "探长", "警察", "警员", "夫人", "先生", "女士", "小姐", "太太",
+            "医生", "护士", "老板", "店主", "店员", "秘书", "馆员", "售票员", "职员",
+            "教师", "老师", "校长", "教授", "司机", "农场主", "伐木工", "邮差",
+            "镇民", "村民", "工作人员", "搬运工", "侦探", "经纪人", "爵士",
+        )
+        generic = set(titles)
+        aliases: set[str] = set()
+        raw_parts = [name, *cls._npc_name_parts(name)]
+        for raw_part in raw_parts:
+            compact = cls._compact_guard_text(raw_part)
+            if not compact:
+                continue
+            if compact not in generic:
+                aliases.add(compact)
+
+            base = compact
+            for title in sorted(titles, key=len, reverse=True):
+                if base.endswith(title) and len(base) > len(title) + 1:
+                    base = base[: -len(title)]
+                    break
+            if base and base not in generic:
+                aliases.add(base)
+                # A surname or final name segment is useful for ordinary
+                # Chinese references, but never use a title by itself.
+                if len(base) >= 3:
+                    aliases.add(base[-3:])
+                if len(base) >= 4:
+                    aliases.add(base[:4])
+
+        return sorted(
+            (alias for alias in aliases if len(alias) >= 2 and alias not in generic),
+            key=lambda value: (-len(value), value),
+        )
+
+    @classmethod
+    def _npc_reference_mentioned(cls, name: str, text: str) -> bool:
+        compact_text = cls._compact_guard_text(text)
+        return bool(compact_text) and any(alias in compact_text for alias in cls._npc_presence_aliases(name))
+
+    @classmethod
+    def _npc_presence_claim_in_sentence(cls, npc_name: str, sentence: str) -> bool:
+        """Detect present-tense physical presence, not a historical NPC reference."""
+        compact_sentence = cls._compact_guard_text(sentence)
+        if not compact_sentence:
+            return False
+
+        aliases = cls._npc_presence_aliases(npc_name)
+        mentions = [
+            (compact_sentence.find(alias), alias)
+            for alias in aliases
+            if alias and alias in compact_sentence
+        ]
+        if not mentions:
+            return False
+
+        presence_pattern = re.compile(
+            r"(?:站在|站着|坐在|坐着|躺在|蹲在|靠在|守在|守着|候在|等在|留在|待在|停在|"
+            r"出现在|现身|在场|陪在|跟在|跟着|随行|同行|来到|走来|走到|走进|走出|进入|"
+            r"踏入|守候|身旁站|旁边站|面前站|附近有|就在|拍了拍|递给|交给|拉住|抓住|"
+            r"握住|扶住|拦住|挡住|看着|盯着|望着|注视|朝你|向你|对你|与你|和你|同你|"
+            r"回答你|向你说|对你说|低声说|开口说|说道|回答|表示)"
+        )
+        historical_pattern = re.compile(
+            r"(?:曾经?|此前|之前|过去|当时|那时|据说|据记载|记录中|记录里|日记中|日记里|"
+            r"档案中|档案里|照片中|照片里|听说|得知|知道|记得|提到|关于|保存|保管|认识|"
+            r"雇用|代理|调查|追查|前往|去了|离开|失踪|住过)"
+        )
+        absence_pattern = re.compile(r"(?:不在|没有在|并未在|未在|不曾在|没有出现|未出现|尚未到场)")
+        speech_pattern = re.compile(r"(?:说道|回答|表示|低声说|开口说|对你说|向你说|回答你)")
+        has_quote = bool(re.search(r"[“\"‘'][^”\"’']{2,}[”\"’']", sentence))
+
+        for position, _ in mentions:
+            if position < 0:
+                continue
+            window_start = max(0, position - 24)
+            window_end = min(len(compact_sentence), position + 52)
+            window = compact_sentence[window_start:window_end]
+            before = compact_sentence[window_start:position]
+            after = compact_sentence[position:window_end]
+            if absence_pattern.search(window):
+                continue
+            # A historical marker immediately framing the name turns an
+            # otherwise physical verb into a reported fact, not a current NPC.
+            if historical_pattern.search(before[-18:]) or historical_pattern.search(after[:20]):
+                continue
+            match = presence_pattern.search(window)
+            if not match:
+                continue
+            if speech_pattern.fullmatch(match.group(0)) and not (has_quote or "你" in window):
+                continue
+            verb_prefix = window[: match.start()]
+            if re.search(r"(?:不|未|没有|尚未)[^，。！？]{0,8}$", verb_prefix):
+                continue
+            return True
+        return False
+
+    @staticmethod
+    def _npc_name_parts(name: str) -> List[str]:
+        parts = [part.strip() for part in re.split(r"(?:与|和|、|及)", name) if part.strip()]
+        return parts or ([name.strip()] if name.strip() else [])
+
+    def _npc_identity_is_public(self, npc: NPCProfile, action_text: str = "") -> bool:
+        assert self.module is not None
+        assert self.session is not None
+        public_label = npc.public_label.strip()
+        if not public_label or self._fact_entity_mentioned(npc.name, public_label):
+            return True
+
+        identity_question = self._is_conversation_action(action_text) and any(
+            term in action_text
+            for term in ("姓名", "名字", "叫什么", "怎么称呼", "你是谁", "你们是谁", "身份", "自我介绍")
+        )
+        if identity_question:
+            return True
+
+        public_text = "\n".join(record.kp_response for record in self.session.history)
+        for clue_id in self.session.discovered_clues:
+            clue = self.module.clues.get(clue_id)
+            if clue is not None:
+                public_text += "\n" + clue.title + " " + clue.description
+        return any(
+            self._fact_entity_mentioned(part, public_text)
+            for part in self._npc_name_parts(npc.name)
+        )
 
     def _build_authoritative_result(
         self,
@@ -3070,11 +3459,71 @@ class CoC7GameEngine:
             )
         )
 
-    def _finalize_player_narration(self, narration: str) -> str:
+    def _build_action_fallback(self, action_text: str) -> str:
+        """Return a concrete, state-neutral outcome when narration is unusable."""
+        location_name = "当前现场"
+        setting_period = "当前时代"
+        if self.module is not None:
+            if self.session is not None:
+                location = self.module.locations.get(self.session.current_location_id)
+                if location is not None:
+                    location_name = location.name
+            period_match = re.search(r"\d{3,4}\s*年(?:代)?", self.module.setting_summary)
+            if period_match:
+                setting_period = period_match.group(0).replace(" ", "")
+
+        action = (action_text or "").strip()
+        impossible_terms = (
+            "月球", "火星", "太空", "空间站", "宇宙飞船", "传送门", "时间机器",
+            "互联网", "手机", "智能手机", "高铁", "无人机", "核弹",
+        )
+        impossible_target = next((term for term in impossible_terms if term in action), "")
+        if impossible_target:
+            return (
+                f"【KP】你认真寻找实现这一行动的办法，但{setting_period}能够取得的交通与技术"
+                f"无法把人送往{impossible_target}。尝试止于设想和徒劳的打听；你仍留在{location_name}，"
+                "眼前的人与环境没有因此改变。"
+            )
+
+        ordinary_shop_terms = ("五金店", "杂货店", "商店", "市场", "铁匠铺")
+        ordinary_item_terms = ("工具", "绳", "灯", "油", "钉", "锤", "撬棍", "铁丝", "锁")
+        if any(term in action for term in ordinary_shop_terms) and any(
+            term in action for term in ("买", "购买", "采购", "购置")
+        ):
+            item = next((term for term in ordinary_item_terms if term in action), "日常用品")
+            return (
+                f"【KP】你在{location_name}附近打听到一家普通店铺，按市价买到了可在"
+                f"{setting_period}取得的{item}。这只是一次寻常交易，没有带来新的案件消息；"
+                "办妥后，你回到原先的调查区域。"
+            )
+
+        travel_match = re.search(
+            r"(?:前往|去往|去到|赶往|走向|到达|抵达|去)([^，。！？\n]{1,24})",
+            action,
+        )
+        if travel_match:
+            target = travel_match.group(1).strip(" 的")
+            return (
+                f"【KP】你先在{location_name}打听前往{target}的路线，但得到的只有零散方向，"
+                "不足以让你确认已经抵达。你在真正离开当前调查区域前停下，周围的现场仍可继续行动。"
+            )
+
+        if any(term in action for term in ("等待", "休息", "发呆", "观察一会", "看看动静")):
+            return (
+                f"【KP】你在{location_name}停留片刻。时间过去，光线、街声或屋内细响有了轻微变化，"
+                "但没有人主动出现，也没有新的事实自行送到你面前。"
+            )
+
+        return (
+            f"【KP】你在{location_name}照自己的想法进行了尝试。最直接的结果是现场有人注意到了你的动作，"
+            "近处的声响和戒备随之改变；除此之外，没有出现未经查证的新事实。"
+        )
+
+    def _finalize_player_narration(self, narration: str, action_text: str = "") -> str:
         """Avoid exposing a visibly truncated AI sentence to the player."""
         text = narration.rstrip()
         if not text:
-            return "【KP】现场暂时没有给出明确回应，但你的行动已在这片环境里留下了影响。"
+            return self._build_action_fallback(action_text)
 
         if text.endswith(("：", ":")):
             return text + "后续内容被水渍与折痕遮住，暂时无法辨认。"
@@ -3091,12 +3540,22 @@ class CoC7GameEngine:
         if text.count("‘") > text.count("’"):
             return text + "’"
 
+        # A provider can stop at a token boundary without leaving an open
+        # quote or colon. Complete common dangling Chinese function words
+        # before adding punctuation, rather than exposing "像是从。".
+        if text.endswith("从"):
+            return text + "门内传来一阵细微的摩擦声。"
+        if text.endswith(("被", "将", "把")):
+            return text + "眼前的阻力挡住了。"
+        if text.endswith(("的", "在", "与", "和", "但", "却", "而", "向", "对", "因", "如")):
+            return text + "现场的动静随即停了下来。"
+
         terminal_marks = ("。", "！", "？", "…", "”", "」", "』", ".", "!", "?")
         if not text.endswith(terminal_marks):
             return text + "。门内的动静暂时停了下来。"
         return text
 
-    def _format_clue_message(self, clue_ids: List[str]) -> str:
+    def _format_clue_message(self, clue_ids: List[str], check_success: Optional[bool] = None) -> str:
         assert self.module is not None
 
         lines = ["【线索发现】"]
@@ -3104,7 +3563,10 @@ class CoC7GameEngine:
             clue = self.module.clues.get(cid)
             if clue is None:
                 continue
-            lines.append(f"- {clue.title}: {clue.description}")
+            if check_success is False:
+                lines.append(f"- {clue.title}: 你发现了与当前行动有关的迹象，但这次检定未能确认其完整含义。")
+            else:
+                lines.append(f"- {clue.title}: {clue.public_description}")
         return "\n".join(lines)
 
     def _collect_rule_context(self, action_text: str, check_skill: Optional[str], san_loss: int) -> List[str]:
@@ -3284,6 +3746,7 @@ class CoC7GameEngine:
             name=str(raw.get("name", "")),
             location_id=str(raw.get("location_id", "")),
             status=str(raw.get("status", "")),
+            public_label=str(raw.get("public_label", "")),
             hit_points=int(raw.get("hit_points", 10)),
             relation_to_players={str(k): int(v) for k, v in dict(raw.get("relation_to_players", {})).items()},
             motivation=str(raw.get("motivation", "")),

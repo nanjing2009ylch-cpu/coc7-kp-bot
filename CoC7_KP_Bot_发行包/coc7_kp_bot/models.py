@@ -119,6 +119,7 @@ class NPCProfile:
     name: str
     location_id: str
     status: str
+    public_label: str = ""
     hit_points: int = 10
     relation_to_players: Dict[str, int] = field(default_factory=dict)
     motivation: str = ""
@@ -146,6 +147,7 @@ class ClueDefinition:
     title: str
     description: str
     keywords: List[str]
+    player_description: str = ""
     node_id: Optional[str] = None
     location_id: Optional[str] = None
     require_skill: Optional[str] = None
@@ -154,6 +156,10 @@ class ClueDefinition:
     san_impact: int = 0
     required_flags: List[str] = field(default_factory=list)
     required_keywords_any: List[str] = field(default_factory=list)
+
+    @property
+    def public_description(self) -> str:
+        return self.player_description.strip() or self.description
 
 
 @dataclass

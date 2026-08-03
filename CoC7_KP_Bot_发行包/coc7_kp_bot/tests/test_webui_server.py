@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -90,6 +91,54 @@ class WebUIBackendTests(unittest.TestCase):
         diagnostic = backend.run_diagnostics()
         self.assertTrue(diagnostic["ok"])
         self.assertTrue(any(item["name"] == "当前模组质量" for item in diagnostic["checks"]))
+
+    def test_zero_command_flow_loads_module_creates_player_and_acts(self) -> None:
+        backend = self._backend()
+
+        module_result = backend.load_builtin_module("mad_art")
+        self.assertTrue(module_result["ok"])
+
+        player_result = backend.create_player_from_form("qq10001", "林舟")
+        self.assertTrue(player_result["ok"])
+        self.assertIn("qq10001", player_result["state"]["players"])
+
+        action_result = backend.execute_player_action("qq10001", "我询问委托人目前掌握的情况")
+        self.assertTrue(action_result["ok"])
+        self.assertTrue(action_result["response"].strip())
+
+    def test_zero_command_action_skill_is_selected_by_form(self) -> None:
+        backend = self._backend()
+        self.assertTrue(backend.load_builtin_module("mad_art")["ok"])
+        self.assertTrue(backend.create_player_from_form("qq10002", "周宁")["ok"])
+
+        result = backend.execute_player_action("qq10002", "我仔细检查桌上的剪报", skill="侦查")
+
+        self.assertTrue(result["ok"])
+        telemetry = backend.bot.engine.get_last_action_telemetry()
+        self.assertEqual(telemetry["check"]["skill"], "侦查")
+
+    def test_remembered_ai_config_survives_restart_without_leaking_key(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            backend = WebUIBackend(root_dir=root)
+
+            result = backend.update_runtime_config(
+                {
+                    "ai_enabled": True,
+                    "ai_endpoint": "https://example.test/v1",
+                    "ai_model": "test-model",
+                    "ai_api_key": "local-test-key",
+                    "remember_ai_config": True,
+                }
+            )
+
+            self.assertTrue(result["ok"])
+            self.assertTrue((root / "data" / "runtime_config.json").exists())
+            restored = WebUIBackend(root_dir=root)
+            runtime = restored.get_config_payload()["runtime"]
+            self.assertTrue(runtime["ai_enabled"])
+            self.assertTrue(runtime["ai_key_configured"])
+            self.assertNotIn("ai_api_key", runtime)
 
 
 if __name__ == "__main__":
